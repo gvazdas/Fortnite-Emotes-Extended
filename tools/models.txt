@@ -1,17 +1,20 @@
-The models can be safely decompiled with crowbar to obtain all the .smd and .qc files needed to rebuild the .mdl.
-All the dance/emote .smds are the same in both L4D1 and L4D2. Only the correction files are different.
-L4D1 model does not have charger/jockey/spitter bones for optimization.
+The model can be decompiled with Crowbar to obtain all the .smd and .qc files needed to rebuild the .mdl.
+All the dance/emote .smds are the same in both L4D1 and L4D2.
+L4D1 model does not have charger/jockey/spitter bones as an optimization.
 
-1. These are the additional bones for Tank that Survivors do not have:
+More specifically, the skeleton contains:
+- 72 original survivor/ValveBiped bones (IDs 0–71 in animset_t_shared_survivor_skeleton.smd).
+- 4 Tank-compatible aliases (IDs 72–75): `Spine0`, `Spine3`, `Neck0` and `Head`, with the `ValveBiped.Bip01_` prefix.
+- 26 `bip_*` aliases (IDs 76–101) for Charger, Spitter and Jockey. L4D2 only.
+
+1. These are the additional bones for Tank:
 
 $definebone "ValveBiped.Bip01_Spine0" "ValveBiped.Bip01_Spine" 0 0 0 0 0 -0.000156 0 0 0 0 0 0
 $definebone "ValveBiped.Bip01_Spine3" "ValveBiped.Bip01_Spine4" 0 0 0 0 0.000028 -0.000249 0 0 0 0 0 0
 $definebone "ValveBiped.Bip01_Neck0" "ValveBiped.Bip01_Neck1" 3.55756 1.828604 0.000006 0 -0.000048 -0.000217 0 0 0 0 0 0
 $definebone "ValveBiped.Bip01_Head" "ValveBiped.Bip01_Head1" 3.999756 0.043834 0.000002 0.000137 -2.475808 -0.000054 0 0 0 0 0 0
 
-L4D1 Tank has more shared bones with the Survivors than the L4D2 variant, so the L4D1 Tank needed to be adjusted further.
-
-2. These are the additional bones for Charger/Jockey/Spitter. Open the .mdl in Valve's Model Viewer to see why this is.
+2. These are the additional bones for Charger/Jockey/Spitter. Open the .mdl in Valve's Model Viewer to see them.
 
 $definebone "bip_pelvis" "ValveBiped.Bip01_Pelvis" 0 0 0 -0.000115 0.000115 -168.83587 0 0 0 0 0 0
 $definebone "bip_spine_0" "ValveBiped.Bip01_Spine" 0 0 0 -89.999886 90.000003 0 0 0 0 0 0 0
@@ -40,9 +43,10 @@ $definebone "bip_neck_0" "ValveBiped.Bip01_Neck1" 0 0 0 89.997496 97.611121 0 0 
 $definebone "bip_neck_1" "ValveBiped.Bip01_Neck1" 2.342442 -0.000004 0 89.997243 90.735641 0 0 0 0 0 0 0
 $definebone "bip_spine_4" "ValveBiped.Bip01_Spine4" 2.81023 0.000002 0 -89.999982 90.000037 0 0 0 0 0 0 0
 
-3. m_flPoseParameter
+Fingers were not added to keep the bone count under 127.
 
-You can use these to call .smd that perform transformations on your skeleton.
+3. Pose parameters
+
 The current mapping can be found in FillPoseParams() inside the .sp.
 
 $poseparameter "infected_rig" 0 1 loop 0
@@ -55,6 +59,27 @@ SetEntPropFloat(EmoteEnt, Prop_Send, "m_flPoseParameter", pose_rig, 0); // infec
 SetEntPropFloat(EmoteEnt, Prop_Send, "m_flPoseParameter", pose_x,   1); // body_profile_x
 SetEntPropFloat(EmoteEnt, Prop_Send, "m_flPoseParameter", pose_y,   2); // body_profile_y
 
-infected_rig is used only for Jockey and Spitter rotation.
-body_profile_x is used to control how much the skeleton shrinks along x.
-body_profile_y is used to control how much the skeleton shrinks along y.
+Inside the .qc:
+__body_profile_layer lists 16 animations
+blendwidth 4
+blend "body_profile_x" 0 1
+blend "body_profile_y" 0 1.
+The first four entries make up row 0, the next four row 1, and so on.
+The first blend parameter varies across the columns, the second across the rows.
+So the body profile can be mapped to a 2D table like this
+
+Y \ X	0.0	1/3	2/3	1.0
+0.0	Default	Nick	Bill	Ellis
+1/3	Zoey	Rochelle	Common	Witch
+2/3	Smoker	Boomer	Hunter	Tank
+1.0	Charger	Spitter	Jockey	Boomette
+
+Francis, Coach and Louis use Default.
+Boomer and Boomette have separate slots because of skill issue, they have the same proportions.
+Nick and Bill have identical body proportions but have different slots because of my skill issue.
+
+4. Adding new emotes/dances
+
+The infected_rig and body_profile corrections are additive. You don't need to think about them.
+To add new dances simply create a new dance .smd using the basic skeleton.
+Then add it in the .qc following how the other dances are implemented. Then recompile the .mdl.
