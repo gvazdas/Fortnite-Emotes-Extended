@@ -2229,6 +2229,7 @@ void StopEmote(int ent)
     
     int dancer = g_iDancers[ent];
     if (dancer<0) return;
+    ApplyCooldown(ent);
     if (g_Dancers[dancer].ent!=ent)
     {
         g_iDancers[ent] = -1;
