@@ -415,6 +415,15 @@ public void OnPluginStart()
     AutoExecConfig(true, "fortnite_emotes_nearlycivilized");
 
     g_SoundDuration = new StringMap();
+
+    // Initialize dancers
+    for (int i = 0; i < MAXDANCERS; i++)
+    {
+        g_Dancers[i].tSoundEnd = -1.0;
+        g_Dancers[i].emoteRef =  INVALID_ENT_REFERENCE;
+        g_Dancers[i].skinRef =   INVALID_ENT_REFERENCE;
+    }
+
 }
 
 public void OnEntityCreated(int entity, const char[] classname)
@@ -2358,7 +2367,7 @@ void TerminateEmote(int ent)
 stock void CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] sound)
 {
     if (g_iDancers[ent]<0) return;
-    if (g_Dancers[g_iDancers[ent]].tSoundEnd>=0.0) StopEmoteSound(ent); // prevent sound doubling
+    if (g_Dancers[g_iDancers[ent]].tSoundEnd>0.0) StopEmoteSound(ent); // prevent sound doubling
     if (!g_cvSounds.BoolValue) return;
     if (!g_bSoundsCached) return;
     if (sound[0]==0) return;
