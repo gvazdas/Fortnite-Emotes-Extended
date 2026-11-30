@@ -2324,6 +2324,8 @@ void StopEmote(int ent)
     {
         SetEntProp(ent, Prop_Send, "m_nSequence", seq);
         SetEntPropFloat(ent, Prop_Send, "m_flCycle", cycle);
+        SetEntProp(ent, Prop_Send, "m_bClientSideFrameReset",
+            !GetEntProp(ent, Prop_Send, "m_bClientSideFrameReset"));
         ChangeEdictState(ent);
     }
 
@@ -2512,6 +2514,8 @@ stock void CheckRestartSound(int ent)
     StopEmoteSound(ent);
     CreateEmoteSound(ent,EmoteClass,ghost,sound);
     SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flCycle", 0.0); // for consistent sync
+    SetEntProp(g_Dancers[d].emoteRef, Prop_Send, "m_bClientSideFrameReset",
+        !GetEntProp(g_Dancers[d].emoteRef, Prop_Send, "m_bClientSideFrameReset"));
 }
 
 // ============================================================
