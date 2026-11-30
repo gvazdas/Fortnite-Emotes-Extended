@@ -355,6 +355,7 @@ public void OnPluginStart()
     HookEvent("player_spawn",               Event_PlayerUserid,     EventHookMode_Pre);
     HookEvent("ability_use",                Event_PlayerUserid,     EventHookMode_Pre);
     HookEvent("player_incapacitated",       Event_PlayerUserid,     EventHookMode_Pre);
+    HookEvent("player_incapacitated_start", Event_PlayerUserid,     EventHookMode_Pre);
     HookEvent("player_shoved",              Event_PlayerShoved,     EventHookMode_Pre);
     HookEvent("player_now_it",              Event_PlayerUserid,     EventHookMode_Pre);
     HookEvent("player_blind",               Event_PlayerUserid,     EventHookMode_Pre);
