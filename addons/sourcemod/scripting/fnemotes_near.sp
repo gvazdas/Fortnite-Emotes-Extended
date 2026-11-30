@@ -717,6 +717,17 @@ public void OnClientDisconnect(int client)
 // Events
 // ============================================================
 
+public Action L4D_OnIncapacitated(int client, int &inflictor, int &attacker, float &damage, int &damagetype, int &weapon)
+{
+    StopEmote(client);
+    return Plugin_Continue;
+}
+
+public void L4D_OnIncapacitated_Post(int client, int inflictor, int attacker, float damage, int damagetype, int weapon)
+{
+    StopEmote(client);
+}
+
 public void L4D2_OnHitByVomitJar_Post(int victim, int attacker)
 {
     //LogMessage("L4D2_OnHitByVomitJar_Post %d", victim);
