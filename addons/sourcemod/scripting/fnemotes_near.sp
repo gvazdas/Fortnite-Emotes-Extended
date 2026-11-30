@@ -14,9 +14,6 @@
 
 #define PLUGIN_VERSION "3.0.0"
 
-// TO DO
-// Check movetype exploits. Let smoker grab bot and take control of bot and vice versa
-
 public Plugin myinfo =
 {
     name = "[L4D1/L4D2] Fortnite Emotes & Dances",
@@ -270,6 +267,7 @@ enum struct Dancer
     int amount;         // 0-based emote index
     float tSoundEnd;    // GameTime() sound context: <0.0 no sound, otherwise expected sound end time
     MoveType movetype;  // restore movetype when emote is finished
+    int sequence;       // for restoration
 }
 
 Dancer g_Dancers[MAXDANCERS];
@@ -1218,7 +1216,7 @@ Action Command_Do_Emotes(int client, int args)
             amount -= 1; // convert 1-based to 0-based Emote I
             if (amount<PERFORM_RANDOM_ALL || amount>=TOTAL_COUNT)
             {
-                CReplyToCommand(client, "%t", "INVALID_EMOTE_ID", PERFORM_RANDOM_ALL+1, TOTAL_COUNT);
+                CReplyToCommand(client, "%t", "INVALID_EMOTE_ID", 1, TOTAL_COUNT);
                 return Plugin_Handled;
             }
         }
@@ -1256,7 +1254,7 @@ Action Command_Admin_Emotes(int client, int args)
             amount = GetCmdArgInt(2) - 1; // convert 1-based to 0-based
             if (amount<PERFORM_RANDOM_ALL || amount>=TOTAL_COUNT)
             {
-                CReplyToCommand(client, "%t", "INVALID_EMOTE_ID", PERFORM_RANDOM_ALL+1, TOTAL_COUNT);
+                CReplyToCommand(client, "%t", "INVALID_EMOTE_ID", 1, TOTAL_COUNT);
                 return Plugin_Handled;
             }
         }
@@ -1293,7 +1291,7 @@ void PerformEmote(int client, int target, int amount)
     }
     if ( amount<0 || amount>=TOTAL_COUNT )
     {
-        if (IsValidClient(client)) CPrintToChat(client, "%t", "INVALID_EMOTE_ID", PERFORM_RANDOM_ALL+1, TOTAL_COUNT);
+        if (IsValidClient(client)) CPrintToChat(client, "%t", "INVALID_EMOTE_ID", 1, TOTAL_COUNT);
         return;
     }
     CreateEmote(target,amount,client);
@@ -1885,6 +1883,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
         g_Dancers[dancer].emoteRef =   EntIndexToEntRef(EmoteEnt);
         g_Dancers[dancer].modelIndex = GetEntProp(ent, Prop_Send, "m_nModelIndex");
         g_Dancers[dancer].movetype =   GetEntityMoveType(ent);
+        g_Dancers[dancer].sequence =   GetEntProp(ent, Prop_Send, "m_nSequence");
 
         //LogMessage("Create_Emote %d %d", ent, EmoteEnt);
 
@@ -1927,6 +1926,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
             SetVariantString("!activator");
             AcceptEntityInput(EmoteEnt, "SetParent", ent);
             TeleportEntity(EmoteEnt,{0.0,0.0,0.0},{0.0,0.0,0.0},{0.0,0.0,0.0});
+            SetEntProp(ent, Prop_Send, "m_nSequence", 0);
             if (EmoteClass==EMOTECLASS_INFECTED)
                 SDKHook(ent,SDKHook_Think,ThinkInfected);
             else
@@ -2245,6 +2245,15 @@ void StopEmote(int ent)
     int iEmoteEnt = EntRefToEntIndex(g_Dancers[dancer].emoteRef);
     int parent =    valid_ent ? GetEntPropEnt(ent, Prop_Send, "moveparent") : -1;
 
+    int seq;
+    float cycle;
+    if (valid_ent)
+    {
+        seq = GetEntProp(ent, Prop_Send, "m_nSequence");
+        if (seq==0) seq = g_Dancers[dancer].sequence;
+        cycle = GetEntPropFloat(ent, Prop_Send, "m_flCycle");
+    }
+
     // Clear parent, unless the parent is not what we expected (maybe from another plugin?)
     if ( valid_client && (parent<=0 || parent==iEmoteEnt) )
     {
@@ -2292,8 +2301,6 @@ void StopEmote(int ent)
     }
     else if (valid_ent && modelIndex)
     {
-        int seq = GetEntProp(ent, Prop_Send, "m_nSequence");
-        float cycle = GetEntPropFloat(ent, Prop_Send, "m_flCycle");
         if (EmoteClass == EMOTECLASS_INFECTED)
         {
             // infected entities have a lot of network optimization which can make them A-pose. This does not work 100% reliably.
@@ -2308,13 +2315,15 @@ void StopEmote(int ent)
             SetEntProp(ent, Prop_Send, "m_nSkin", skin);
         }
         SetEntProp(ent, Prop_Send, "m_nModelIndex", modelIndex);
-        SetEntProp(ent, Prop_Send, "m_nSequence", 0);
+        SetEntPropFloat(ent, Prop_Send, "m_flPlaybackRate", 1.0);
         SetEntProp(ent, Prop_Data, "m_bSequenceFinished", 0);
+    }
+
+    if (valid_ent) // Trying to fix T-posing, A-posing models, Spitter A-posing sideways, etc.
+    {
         SetEntProp(ent, Prop_Send, "m_nSequence", seq);
         SetEntPropFloat(ent, Prop_Send, "m_flCycle", cycle);
-        SetEntPropFloat(ent, Prop_Send, "m_flPlaybackRate", 1.0);
         ChangeEdictState(ent);
-        SDKHooks_TakeDamage(ent, 0, 0, 0.0, DMG_GENERIC);
     }
 
     if (0<ent<=MaxClients)
@@ -2646,6 +2655,8 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse)
         }
         return Plugin_Continue;
     }
+    int seq = GetEntProp(client, Prop_Send, "m_nSequence");
+    if (seq != 0) g_Dancers[g_iDancers[client]].sequence = seq;
     CheckRestartSound(client);
     return Plugin_Continue;
 }
@@ -2658,6 +2669,9 @@ void ThinkInfected(int ent)
         StopEmote(ent);
         return;
     }
+    int seq = GetEntProp(ent, Prop_Send, "m_nSequence");
+    if (seq != 0) g_Dancers[g_iDancers[ent]].sequence = seq;
+    SetEntProp(ent, Prop_Send, "m_nSequence", 0);
     CheckRestartSound(ent);
 }
 
@@ -2669,6 +2683,9 @@ void ThinkWitch(int ent)
         StopEmote(ent);
         return;
     }
+    int seq = GetEntProp(ent, Prop_Send, "m_nSequence");
+    if (seq != 0) g_Dancers[g_iDancers[ent]].sequence = seq;
+    SetEntProp(ent, Prop_Send, "m_nSequence", 0);
     CheckRestartSound(ent);
 }
 
