@@ -64,6 +64,11 @@ enum struct EmoteData
     char sound[ENTRY_SIZE];
 }
 
+// Animations can loop in two ways:
+// 1. You set loop entry to some animation
+// 2. The person who added the animation to the model set the animation to loop.
+// So if "none" is set in loop that does not mean it will not loop!
+
 static const EmoteData g_Emotes[] =
 {
     // name                             intro                               loop                       sound
@@ -268,6 +273,9 @@ enum struct Dancer
     float tSoundEnd;    // GameTime() sound context: <0.0 no sound, otherwise expected sound end time
     MoveType movetype;  // restore movetype when emote is finished
     int sequence;       // for restoration
+    bool firstCycle;    // don't reset animation until at least one cycle has completed
+    float lastCycle;    // check when cycle jumps backwards -> set firstCycle to false
+    bool loop;          // if dance is expected to loop, from EmoteData and sequence flags
 }
 
 Dancer g_Dancers[MAXDANCERS];
@@ -1919,6 +1927,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
         else
         {
             StopAttachedParticles(ent);
+            if (EmoteClass==EMOTECLASS_INFECTED) SetEntProp(ent, Prop_Send, "m_nSequence", 0);
             if (g_iModelIndexFake)
                 SetEntProp(ent, Prop_Send, "m_nModelIndex", g_iModelIndexFake);
             else
@@ -1926,11 +1935,15 @@ Action CreateEmote(int ent, int amount, int client = 0)
             SetVariantString("!activator");
             AcceptEntityInput(EmoteEnt, "SetParent", ent);
             TeleportEntity(EmoteEnt,{0.0,0.0,0.0},{0.0,0.0,0.0},{0.0,0.0,0.0});
-            SetEntProp(ent, Prop_Send, "m_nSequence", 0);
             if (EmoteClass==EMOTECLASS_INFECTED)
+            {
+                SetEntProp(ent, Prop_Send, "m_nSequence", 0);
                 SDKHook(ent,SDKHook_Think,ThinkInfected);
+            }
             else
+            {
                 SDKHook(ent,SDKHook_Think,ThinkWitch);
+            }
         }
 
         SDKHook(ent, SDKHook_TraceAttack,  DancerTraceAttack);
@@ -1950,7 +1963,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
     {
         UnhookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation);
         UnhookSingleEntityOutput(EmoteEnt, "OnAnimationDone", StartLoopAnimation);
-        StopEmoteSound(ent);
+        //StopEmoteSound(ent);
     }
 
     if (IsClient && g_cvHidePlayers.BoolValue)
@@ -2038,6 +2051,15 @@ Action CreateEmote(int ent, int amount, int client = 0)
         SetEntProp(ent,Prop_Send,"m_fEffects",effects);
     }
 
+    SetVariantString(data.intro);
+    AcceptEntityInput(EmoteEnt, "SetAnimation", -1, -1, 0);
+    SetEntPropFloat(EmoteEnt, Prop_Send, "m_flCycle", 0.0);
+    SetEntPropFloat(EmoteEnt, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
+    g_Dancers[dancer].firstCycle = true;
+    g_Dancers[dancer].lastCycle = 0.0;
+
+    bool IsLooping = GetEntProp(EmoteEnt, Prop_Data,"m_bSequenceLoops")>0;
+
     if (StrEqual(data.loop, "none", false))
     {
         HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation, true);
@@ -2046,14 +2068,13 @@ Action CreateEmote(int ent, int amount, int client = 0)
     {
         // Start the loop ourselves, otherwise the dance switches to DanceMoves after the intro.
         HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", StartLoopAnimation, true);
+        IsLooping = true;
     }
 
-    SetVariantString(data.intro);
-    AcceptEntityInput(EmoteEnt, "SetAnimation", -1, -1, 0);
-    SetEntPropFloat(EmoteEnt, Prop_Send, "m_flCycle", 0.0);
-    SetEntPropFloat(EmoteEnt, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
+    g_Dancers[dancer].loop = IsLooping;
     
-    CreateEmoteSound(ent,EmoteClass,ghost,data.sound);
+    if (!CreateEmoteSound(ent,EmoteClass,ghost,data.sound))
+        StopEmoteSound(ent);
 
     if (g_EmoteForward != null)
     {
@@ -2198,13 +2219,19 @@ void StartLoopAnimation(const char[] output, int caller, int activator, float de
     int d = g_iDancers[ent];
     if (d<0) return;
     int amount = g_Dancers[d].amount;
+    static char anim[ENTRY_SIZE];
     if (amount>=EMOTES_COUNT)
-        SetVariantString(g_Dances[amount-EMOTES_COUNT].loop);
+        anim = g_Dances[amount-EMOTES_COUNT].loop;
     else
-        SetVariantString(g_Emotes[amount].loop);
+        anim = g_Dances[amount-EMOTES_COUNT].loop;
+    SetVariantString(anim);
     AcceptEntityInput(caller, "SetAnimation", -1, -1, 0);
     SetEntPropFloat(caller, Prop_Send, "m_flCycle", 0.0);
     SetEntPropFloat(caller, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
+    SetVariantString(anim);
+    AcceptEntityInput(caller, "SetDefaultAnimation");
+    g_Dancers[d].firstCycle = true;
+    g_Dancers[d].lastCycle = 0.0;
 }
 
 // Return -1 on failure, entity index otherwise
@@ -2286,6 +2313,10 @@ void StopEmote(int ent)
         SDKUnhook(ent, SDKHook_Touch,        DancerTouch);
         StopEmoteSound(ent);
     }
+    else
+    {
+        g_Dancers[dancer].tSoundEnd = -1.0;
+    }
 
     RemoveSkin(ent);
     g_iDancers[ent] = -1;
@@ -2317,15 +2348,12 @@ void StopEmote(int ent)
         }
         SetEntProp(ent, Prop_Send, "m_nModelIndex", modelIndex);
         SetEntPropFloat(ent, Prop_Send, "m_flPlaybackRate", 1.0);
-        SetEntProp(ent, Prop_Data, "m_bSequenceFinished", 0);
     }
 
     if (valid_ent) // Trying to fix T-posing, A-posing models, Spitter A-posing sideways, etc.
     {
         SetEntProp(ent, Prop_Send, "m_nSequence", seq);
         SetEntPropFloat(ent, Prop_Send, "m_flCycle", cycle);
-        SetEntProp(ent, Prop_Send, "m_bClientSideFrameReset",
-            !GetEntProp(ent, Prop_Send, "m_bClientSideFrameReset"));
         ChangeEdictState(ent);
     }
 
@@ -2377,6 +2405,8 @@ void TerminateEmote(int ent)
     }
     
     if (valid_ent)    StopEmoteSound(ent);
+    else              g_Dancers[g_iDancers[ent]].tSoundEnd = -1.0;
+    
     RemoveSkin(ent);
     g_iDancers[ent] = -1;
 
@@ -2388,29 +2418,32 @@ void TerminateEmote(int ent)
 // Sounds/music
 // ============================================================
 
-stock void CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] sound)
+#define SNDCHAN_EMOTE SNDCHAN_WEAPON
+
+// return true if sound was emitted, otherwise false.
+stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] sound)
 {
-    if (g_iDancers[ent]<0) return;
-    if (g_Dancers[g_iDancers[ent]].tSoundEnd>0.0) StopEmoteSound(ent); // prevent sound doubling
-    if (!g_cvSounds.BoolValue) return;
-    if (!g_bSoundsCached) return;
-    if (sound[0]==0) return;
-    if (g_cvSoundVolume.FloatValue<=0.0) return;
-    if (g_cvSoundLevel.IntValue<=0) return;
+    if (g_iDancers[ent]<0) return false;
+    //if (g_Dancers[g_iDancers[ent]].tSoundEnd>0.0) StopEmoteSound(ent); // prevent sound doubling
+    if (!g_cvSounds.BoolValue) return false;
+    if (!g_bSoundsCached) return false;
+    if (sound[0]==0) return false;
+    if (g_cvSoundVolume.FloatValue<=0.0) return false;
+    if (g_cvSoundLevel.IntValue<=0) return false;
     switch (EmoteClass)
     {
         case EMOTECLASS_WITCH:
         {
-            if (g_cvSounds.IntValue<2) return;
+            if (g_cvSounds.IntValue<2) return false;
         }
         case EMOTECLASS_INFECTED:
         {
-            if (g_cvSounds.IntValue<3) return;
+            if (g_cvSounds.IntValue<3) return false;
         }
     }
     static char relSoundPath[PLATFORM_MAX_PATH];
     GetEmoteRandomSoundPath(sound,relSoundPath,PLATFORM_MAX_PATH);
-    if (relSoundPath[0]==0) return;
+    if (relSoundPath[0]==0) return false;
     // If ghost, emit sound selectively.
     if (ghost)
     {
@@ -2418,14 +2451,16 @@ stock void CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
         {
             if (!IsClientInGame(i)) continue;
             if (view_as<L4DTeam>(GetClientTeam(i))==L4DTeam_Survivor) continue;
-            EmitSoundToClient(i,relSoundPath, ent, SNDCHAN_AUTO, g_cvSoundLevel.IntValue, SND_STOPLOOPING, g_cvSoundVolume.FloatValue);
+            EmitSoundToClient(i,relSoundPath, ent, SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
         }
     }
     else
     {
-        EmitSoundToAll(relSoundPath, ent, SNDCHAN_AUTO, g_cvSoundLevel.IntValue, SND_STOPLOOPING, g_cvSoundVolume.FloatValue);
+        EmitSoundToAll(relSoundPath, ent, SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
     }
     g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
+    //LogMessage("EmitSound %d %s %f", ent, relSoundPath, g_Dancers[g_iDancers[ent]].tSoundEnd-GetGameTime());
+    return true;
 }
 
 stock float GetEmoteSoundDuration(const char[] relSoundPath)
@@ -2490,7 +2525,8 @@ void StopEmoteSoundSpecific(int ent, const char[] sound)
     static char relSoundPath[PLATFORM_MAX_PATH];
     FormatEx(relSoundPath, PLATFORM_MAX_PATH,
         "%s%s.mp3", SOUND_BASE_PATH, sound);
-    StopSound(ent, SNDCHAN_AUTO, relSoundPath);
+    StopSound(ent, SNDCHAN_EMOTE, relSoundPath);
+    //LogMessage("StopSound %d %s", ent, relSoundPath);
 }
 
 // Check if looping sound should restart
@@ -2498,8 +2534,16 @@ stock void CheckRestartSound(int ent)
 {
     if (!g_cvSoundLoop.BoolValue) return;
     int d = g_iDancers[ent];
+    if (!g_Dancers[d].loop) return; // not looping
     float t_end = g_Dancers[d].tSoundEnd;
     if (t_end<0.0) return; // No sound
+    if (g_Dancers[d].firstCycle)
+    {
+        float cycle = GetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flCycle");
+        if (cycle>=1.0 || cycle<g_Dancers[d].lastCycle)
+            g_Dancers[d].firstCycle = false;
+        g_Dancers[d].lastCycle = cycle;
+    }
     if (GetGameTime()<t_end) return; // sound is still playing
     int EmoteClass = GetEmoteClass(ent);
     int amount = g_Dancers[d].amount;
@@ -2511,11 +2555,15 @@ stock void CheckRestartSound(int ent)
     bool ghost;
     if (EmoteClass==EMOTECLASS_PLAYER && view_as<L4DTeam>(GetClientTeam(ent)) == L4DTeam_Infected)
         ghost = GetEntProp(ent, Prop_Send, "m_isGhost")>0;
-    StopEmoteSound(ent);
-    CreateEmoteSound(ent,EmoteClass,ghost,sound);
+    //StopEmoteSound(ent);
+    if (!CreateEmoteSound(ent,EmoteClass,ghost,sound))
+        StopEmoteSound(ent);
+    if (g_Dancers[d].firstCycle) return; // first animation cycle has not finished
     SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flCycle", 0.0); // for consistent sync
     SetEntProp(g_Dancers[d].emoteRef, Prop_Send, "m_bClientSideFrameReset",
         !GetEntProp(g_Dancers[d].emoteRef, Prop_Send, "m_bClientSideFrameReset"));
+    g_Dancers[d].firstCycle = true;
+    g_Dancers[d].lastCycle = 0.0;
 }
 
 // ============================================================
@@ -2690,7 +2738,6 @@ void ThinkWitch(int ent)
     }
     int seq = GetEntProp(ent, Prop_Send, "m_nSequence");
     if (seq != 0) g_Dancers[g_iDancers[ent]].sequence = seq;
-    SetEntProp(ent, Prop_Send, "m_nSequence", 0);
     CheckRestartSound(ent);
 }
 
