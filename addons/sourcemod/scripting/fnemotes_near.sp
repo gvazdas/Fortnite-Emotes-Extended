@@ -354,7 +354,7 @@ bool ReadModel(KeyValues kv, const char[] section)
 void ReadEmoteSection(KeyValues kv, const char[] section, ArrayList list)
 {
     kv.Rewind();
-    if (!kv.JumpToKey(section)) return;
+    if (!kv.JumpToKey(section) || !kv.GotoFirstSubKey()) return;
     EmoteData data;
     do
     {
