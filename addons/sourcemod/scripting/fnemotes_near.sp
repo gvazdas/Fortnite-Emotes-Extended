@@ -14,6 +14,10 @@
 
 #define PLUGIN_VERSION "3.0.0"
 
+// TO DO
+// Test movetype exploits
+// Test sequence=0 on infected behaves properly with pipe bombs, vomit jars etc.
+
 public Plugin myinfo =
 {
     name = "[L4D1/L4D2] Fortnite Emotes & Dances",
@@ -38,9 +42,6 @@ public Plugin myinfo =
 #define SOUND_BASE_PATH "kodua/fortnite_emotes/"
 #define SOUND_BASE_FULL "sound/kodua/fortnite_emotes/"
 
-#define FILE_MODEL_BASE_L4D2 "models/player/kodua/fnemotes_nearlycivilized_v3_l4d2"
-#define FILE_MODEL_BASE_L4D1 "models/player/kodua/fnemotes_nearlycivilized_v3_l4d1"
-
 // Fake model to make witches and common infected not render
 #define FILE_MODEL_FAKE "models/infected/anim_common.mdl"
 
@@ -61,158 +62,29 @@ enum struct EmoteData
     char name[ENTRY_SIZE];
     char intro[ENTRY_SIZE];
     char loop[ENTRY_SIZE];
-    char sound[ENTRY_SIZE];
+    char sound[ENTRY_SIZE];       // loop sound
+    char sound_intro[ENTRY_SIZE]; // intro sound, does not loop
+    bool driver_animation;        // if true, sound restarts when animation restarts. otherwise, animation restarts when sound restarts
 }
+#define POS_NAME        EmoteData::name
+#define POS_INTRO       EmoteData::intro
+#define POS_LOOP        EmoteData::loop
+#define POS_SOUND       EmoteData::sound
+#define POS_SOUND_INTRO EmoteData::sound_intro
+#define POS_DRIVER      EmoteData::driver_animation
 
 // Animations can loop in two ways:
-// 1. You set loop entry to some animation
-// 2. The person who added the animation to the model set the animation to loop.
-// So if "none" is set in loop that does not mean it will not loop!
-
-static const EmoteData g_Emotes[] =
-{
-    // name                             intro                               loop                       sound
-    { "Emote_Fonzie_Pistol",            "Emote_Fonzie_Pistol",              "none",                    "",                              },
-    { "Emote_Bring_It_On",              "Emote_Bring_It_On",                "none",                    "",                              },
-    { "Emote_ThumbsDown",               "Emote_ThumbsDown",                 "none",                    "",                              },
-    { "Emote_ThumbsUp",                 "Emote_ThumbsUp",                   "none",                    "",                              },
-    { "Emote_Celebration_Loop",         "Emote_Celebration_Loop",           "Emote_Celebration_Loop",  "jubilation",                    },
-    { "Emote_BlowKiss",                 "Emote_BlowKiss",                   "none",                    "blowkiss"                       },
-    { "Emote_Calculated",               "Emote_Calculated",                 "none",                    "",                              },
-    { "Emote_Confused",                 "Emote_Confused",                   "none",                    "",                              },
-    { "Emote_Chug",                     "Emote_Chug",                       "none",                    "gogogo"                         },
-    { "Emote_Cry",                      "Emote_Cry",                        "none",                    "bananacry"                      },
-    { "Emote_DustingOffHands",          "Emote_DustingOffHands",            "none",                    "",                              },
-    { "Emote_DustOffShoulders",         "Emote_DustOffShoulders",           "none",                    "athena_emote_hot_music"         },
-    { "Emote_Facepalm",                 "Emote_Facepalm",                   "none",                    "athena_emote_facepalm_foley_01" },
-    { "Emote_Fishing",                  "Emote_Fishing",                    "none",                    "fishing"                        },
-    { "Emote_Flex",                     "Emote_Flex",                       "none",                    "flexing"                        },
-    { "Emote_golfclap",                 "Emote_golfclap",                   "none",                    "clapping"                       },
-    { "Emote_HandSignals",              "Emote_HandSignals",                "none",                    "",                              },
-    { "Emote_HeelClick",                "Emote_HeelClick",                  "none",                    "emote_heelclick"                },
-    { "Emote_Hotstuff",                 "Emote_Hotstuff",                   "none",                    "emote_hotstuff"                 },
-    { "Emote_IBreakYou",                "Emote_IBreakYou",                  "none",                    "",                              },
-    { "Emote_IHeartYou",                "Emote_IHeartYou",                  "none",                    "iheartyou"                      },
-    { "Emote_Kung-Fu_Salute",           "Emote_Kung-Fu_Salute",             "none",                    "",                              },
-    { "Emote_Laugh",                    "Emote_Laugh",                      "Emote_Laugh_CT",          "emote_laugh_01"                 },
-    { "Emote_Luchador",                 "Emote_Luchador",                   "none",                    "emote_luchador"                 },
-    { "Emote_Make_It_Rain",             "Emote_Make_It_Rain",               "none",                    "athena_emote_makeitrain_music"  },
-    { "Emote_NotToday",                 "Emote_NotToday",                   "none",                    "",                              },
-    { "Emote_RockPaperScissor_Paper",   "Emote_RockPaperScissor_Paper",     "none",                    "",                              },
-    { "Emote_RockPaperScissor_Rock",    "Emote_RockPaperScissor_Rock",      "none",                    "",                              },
-    { "Emote_RockPaperScissor_Scissor", "Emote_RockPaperScissor_Scissor",   "none",                    "",                              },
-    { "Emote_Salt",                     "Emote_Salt",                       "none",                    "",                              },
-    { "Emote_Salute",                   "Emote_Salute",                     "none",                    "athena_emote_salute_foley_01"   },
-    { "Emote_Snap",                     "Emote_Snap",                       "none",                    "emote_snap1"                    },
-    { "Emote_StageBow",                 "Emote_StageBow",                   "none",                    "emote_stagebow"                 },
-    { "Emote_Wave2",                    "Emote_Wave2",                      "none",                    "",                              },
-    { "Emote_Yeet",                     "Emote_Yeet",                       "none",                    "emote_yeet"                     },
-    { "Emote_Cena",                     "Emote_Cena",                       "none",                    "cant_c_me"                      },
-    { "Emote_Lebron",                   "Emote_Lebron",                     "none",                    "lebronjame"                     },
-};
-
-static const EmoteData g_Dances[] =
-{
-    { "DanceMoves",                     "DanceMoves",                       "none",                    "ninja_dance_01,dance_soldier_03"    },
-    { "Emote_Mask_Off_Intro",           "Emote_Mask_Off_Intro",             "Emote_Mask_Off_Loop",     "hip_hop_good_vibes_mix_01_loop"     },
-    { "Emote_Zippy_Dance",              "Emote_Zippy_Dance",                "none",                    "emote_zippy_a"                      },
-    { "ElectroShuffle",                 "ElectroShuffle",                   "none",                    "athena_emote_electroshuffle_music"  },
-    { "Emote_AerobicChamp",             "Emote_AerobicChamp",               "none",                    "emote_aerobics_01"                  },
-    { "Emote_Bendy",                    "Emote_Bendy",                      "none",                    "athena_music_emotes_bendy"          },
-    { "Emote_BandOfTheFort",            "Emote_BandOfTheFort",              "none",                    "athena_emote_bandofthefort_music"   },
-    { "Emote_Boogie_Down_Intro",        "Emote_Boogie_Down_Intro",          "Emote_Boogie_Down",       "emote_boogiedown"                   },
-    { "Emote_Capoeira",                 "Emote_Capoeira",                   "none",                    "emote_capoeira"                     },
-    { "Emote_KungFu_Cat",               "Emote_KungFu_Cat",                 "none",                    "kung_fu_cat"                        },
-    { "Emote_Charleston",               "Emote_Charleston",                 "none",                    "athena_emote_flapper_music"         },
-    { "Emote_Chicken",                  "Emote_Chicken",                    "none",                    "athena_emote_chicken_foley_01"      },
-    { "Emote_Dance_NoBones",            "Emote_Dance_NoBones",              "none",                    "athena_emote_music_boneless"        },
-    { "Emote_Dance_Shoot",              "Emote_Dance_Shoot",                "none",                    "athena_emotes_music_shoot_v7"       },
-    { "Emote_Dance_SwipeIt",            "Emote_Dance_SwipeIt",              "none",                    "athena_emotes_music_swipeit"        },
-    { "Emote_Dance_Disco_T3",           "Emote_Dance_Disco_T3",             "none",                    "athena_emote_disco"                 },
-    { "Emote_DG_Disco",                 "Emote_DG_Disco",                   "none",                    "athena_emote_disco"                 },
-    { "Emote_Dance_Worm",               "Emote_Dance_Worm",                 "none",                    "athena_emote_worm_music"            },
-    { "Emote_Dance_Loser",              "Emote_Dance_Loser",                "Emote_Dance_Loser_CT",    "athena_music_emotes_takethel"       },
-    { "Emote_Dance_Breakdance",         "Emote_Dance_Breakdance",           "none",                    "athena_emote_breakdance_music"      },
-    { "Emote_Dance_Pump",               "Emote_Dance_Pump",                 "none",                    "emote_groove_jam_a"                 },
-    { "Emote_Dance_RideThePony",        "Emote_Dance_RideThePony",          "none",                    "athena_emote_ridethepony_music_01"  },
-    { "Emote_Dab",                      "Emote_Dab",                        "none",                    "",                                  },
-    { "Emote_EasternBloc_Start",        "Emote_EasternBloc_Start",          "Emote_EasternBloc",       "eastern_bloc_musc_setup_d"          },
-    { "Emote_FancyFeet",                "Emote_FancyFeet",                  "Emote_FancyFeet_CT",      "athena_emotes_lankylegs_loop_02"    },
-    { "Emote_FlossDance",               "Emote_FlossDance",                 "none",                    "athena_emote_floss_music"           },
-    { "Emote_FlippnSexy",               "Emote_FlippnSexy",                 "none",                    "emote_flippnsexy"                   },
-    { "Emote_Fresh",                    "Emote_Fresh",                      "none",                    "athena_emote_fresh_music"           },
-    { "Emote_GrooveJam",                "Emote_GrooveJam",                  "none",                    "emote_groove_jam_a"                 },
-    { "Emote_guitar",                   "Emote_guitar",                     "none",                    "br_emote_shred_guitar_mix_03_loop"  },
-    { "Emote_Hillbilly_Shuffle_Intro",  "Emote_Hillbilly_Shuffle_Intro",    "Emote_Hillbilly_Shuffle", "emote_hillbilly_shuffle"            },
-    { "Emote_Hiphop_01",                "Emote_Hiphop_01",                  "Emote_Hip_Hop",           "s5_hiphop_breakin_132bmp_loop"      },
-    { "Emote_Hula_Start",               "Emote_Hula_Start",                 "Emote_Hula",              "emote_hula_01"                      },
-    { "Emote_InfiniDab_Intro",          "Emote_InfiniDab_Intro",            "Emote_InfiniDab_Loop",    "athena_emote_infinidab"             },
-    { "Emote_Intensity_Start",          "Emote_Intensity_Start",            "Emote_Intensity_Loop",    "emote_intensity"                    },
-    { "Emote_IrishJig_Start",           "Emote_IrishJig_Start",             "Emote_IrishJig",          "emote_irish_jig_foley_music_loop"   },
-    { "Emote_KoreanEagle",              "Emote_KoreanEagle",                "none",                    "athena_music_emotes_koreaneagle"    },
-    { "Emote_Kpop_02",                  "Emote_Kpop_02",                    "none",                    "emote_kpop_01"                      },
-    { "Emote_LivingLarge",              "Emote_LivingLarge",                "none",                    "emote_livinglarge_a"                },
-    { "Emote_Maracas",                  "Emote_Maracas",                    "none",                    "emote_samba_new_b"                  },
-    { "Emote_PopLock",                  "Emote_PopLock",                    "none",                    "athena_emote_poplock"               },
-    { "Emote_PopRock",                  "Emote_PopRock",                    "none",                    "emote_poprock_01"                   },
-    { "Emote_RobotDance",               "Emote_RobotDance",                 "none",                    "athena_emote_robot_music"           },
-    { "Emote_T-Rex",                    "Emote_T-Rex",                      "none",                    "emote_dino_complete"                },
-    { "Emote_TechnoZombie",             "Emote_TechnoZombie",               "none",                    "athena_emote_founders_music"        },
-    { "Emote_Twist",                    "Emote_Twist",                      "none",                    "athena_emotes_music_twist"          },
-    { "Emote_WarehouseDance_Start",     "Emote_WarehouseDance_Start",       "Emote_WarehouseDance_Loop","emote_warehouse",                  },
-    { "Emote_Wiggle",                   "Emote_Wiggle",                     "none",                    "wiggle_music_loop"                  },
-    { "Emote_Youre_Awesome",            "Emote_Youre_Awesome",              "none",                    "youre_awesome_emote_music"          },
-    { "Emote_Smooth_Moves",             "Emote_Smooth_Moves",               "none",                    "smooth_moves"                       },
-    { "Emote_Friday13",                 "Emote_Friday13",                   "none",                    "california_girls"                   },
-    { "Emote_Friday13_ES",              "Emote_Friday13",                   "none",                    "california_girls_es"                },
-    { "Emote_Thanos_Twerk",             "Emote_Thanos_Twerk",               "none",                    "thanos_twerk"                       },
-    { "Emote_DrLivesey_Walk",           "Emote_DrLivesey_Walk",             "none",                    "dr_livesey_walk_1,dr_livesey_walk_2"},
-    { "Emote_Gangnam_Style",            "Emote_Gangnam_Style",              "none",                    "psychic"                            },
-    { "Emote_InDaGhetto",               "Emote_InDaGhetto",                 "none",                    "emote_vivid"                        },
-    { "Emote_BlindingLights",           "Emote_BlindingLights",             "none",                    "emote_autumn_tea"                   },
-    { "Emote_Griddy",                   "Emote_Griddy",                     "none",                    "emote_griddles_music"               },
-    { "Emote_ILikeToMoveIt",            "Emote_ILikeToMoveIt",              "none",                    "emote_jumpingjoy"                   },
-    { "Emote_Macarena",                 "Emote_Macarena",                   "none",                    "emote_macaroon_music"               },
-    { "Emote_NeverGonna",               "Emote_NeverGonna",                 "none",                    "emote_nevergonna"                   },
-    { "Emote_NinjaStyle",               "Emote_NinjaStyle",                 "none",                    "emote_tour_bus"                     },
-    { "Emote_PumpkinDance",             "Emote_PumpkinDance",               "none",                    "pumpkin_dance"                      },
-    { "Emote_PumpUpTheJam",             "Emote_PumpUpTheJam",               "none",                    "deflated_emote_music"               },
-    { "Emote_Renegade",                 "Emote_Renegade",                   "none",                    "emote_just_home_music"              },
-    { "Emote_RushinAround",             "Emote_RushinAround",               "none",                    "emote_comrade"                      },
-    { "Emote_SaySo",                    "Emote_SaySo",                      "none",                    "emote_hotpink"                      },
-    { "Emote_Stuck",                    "Emote_Stuck",                      "none",                    "emote_downward"                     },
-    { "Emote_ToosieSlide",              "Emote_ToosieSlide",                "none",                    "emote_art_giant"                    },
-    { "Emote_AirShredder",              "Emote_AirShredder",                "none",                    "air_guitar_emote"                   },
-    { "Emote_Crossbounce",              "Emote_Crossbounce",                "none",                    "emote_blaster"                      },
-    { "Emote_DistractionDance",         "Emote_DistractionDance",           "none",                    "distraction"                        },
-    { "Emote_Headbanger",               "Emote_Headbanger",                 "none",                    "headbanger_music"                   },
-    { "Emote_HitchHiker",               "Emote_HitchHiker",                 "none",                    "hitchhiker_music"                   },
-    { "Emote_ItsGoTime",                "Emote_ItsGoTime",                  "none",                    "itsgotime_music"                    },
-    { "Emote_KneeSlapper",              "Emote_KneeSlapper",                "none",                    "kneeslapper_music"                  },
-    { "Emote_Showstopper",              "Emote_Showstopper",                "none",                    "showstopper_music"                  },
-    { "Emote_Sprinkler",                "Emote_Sprinkler",                  "none",                    "sprinkler_music"                    },
-    { "Emote_Gmod",                     "Emote_Gmod",                       "none",                    "gmod_select"                        },
-    { "Emote_ChickenDance",             "Emote_ChickenDance",               "none",                    "pollo_dance"                        },
-    { "Emote_Ghostbusters",             "Emote_Ghostbusters",               "none",                    "toastbust"                          },
-    { "Emote_Martian",                  "Emote_Martian",                    "none",                    "leave_the_door"                     },
-    { "Emote_RememberMe_Intro",         "Emote_RememberMe_Intro",           "Emote_RememberMe_Loop",   "unforgettable"                      },
-    { "Emote_Rollie",                   "Emote_Rollie",                     "none",                    "rollie_rollie"                      },
-    { "Emote_Scenario",                 "Emote_Scenario",                   "none",                    "scenariooo"                         },
-    { "Emote_Tpose",                    "Emote_Tpose",                      "none",                    ""                                   },
-    { "Emote_SmoothDrive",              "Emote_SmoothDrive",                "none",                    "dropit"                             },
-    { "Emote_Groove_Battle",            "Emote_Groove_Battle",              "none",                    "groove_battle_1,groove_battle_2"    },
-    { "Emote_Walkywalk_Walk",           "Emote_Walkywalk_Walk",             "none",                    "emote_walkywalk"                    },
-    { "Emote_EpicSaxGuy",               "Emote_EpicSaxGuy",                 "none",                    "emote_epicsaxguy"                   },
-    { "Taunt_Quagmire",                 "Taunt_Quagmire",                   "none",                    "taunt_quagmire"                     }, // New "Taunt" category? im lazzy to make this now...
-};
+// 1. You set loop entry in EmoteData to some animation
+// 2. Whoever added the animation to the model flagged it with "loop"
+// If 1 is set, it will override the natural looping animation in the model.
 
 // ============================================================
 // Globals
 // ============================================================
 
-int EMOTES_COUNT = sizeof(g_Emotes);
-int DANCES_COUNT = sizeof(g_Dances);
-int TOTAL_COUNT  = sizeof(g_Emotes)+sizeof(g_Dances);
+ArrayList g_Emotes;
+ArrayList g_Dances;
+int EMOTES_COUNT,DANCES_COUNT,TOTAL_COUNT;
 
 TopMenu hTopMenu;
 
@@ -253,7 +125,8 @@ bool  g_bHooked[MAXPLAYERS+1],
       g_bLate,           // late plugin start, for reading Finale state
       g_bRoundEnd,       // stop Survivors from emoting to not lose items
       g_bFrameNoDancers, // optimization, CreateEmote() early exit
-      g_bModelFail;      // Dances model not on server
+      g_bModelFail,      // Dances model not on server
+      g_bDataFail;       // fnemotes_near.txt failed to read
 
 float  g_fLastAngles[MAXPLAYERS+1][3],
        g_fLastPosition[MAXPLAYERS+1][3],
@@ -261,21 +134,24 @@ float  g_fLastAngles[MAXPLAYERS+1][3],
        vOOB[3], // Vector position outside of playable bounds, for cleanup
        g_fCooldown[MAXENTITIES+1]; // "Cooldown until" timestamp
 
-char  g_sModelPath[PLATFORM_MAX_PATH];
+char  g_sModelBase[PLATFORM_MAX_PATH]; // base path
+char  g_sModelPath[PLATFORM_MAX_PATH]; // path to .mdl
 
 enum struct Dancer
 {
-    int ent;            // Dancing entity. <=0 if slot is fully free and cleanup is complete (emote entref is invalid)
-    int emoteRef;       // Invisible prop_dynamic that does the dancing. Clients and skinRef bonemerge to it
-    int skinRef;        // commentary_dummy. Not always used
-    int modelIndex;     // Entity model in modelprecache stringtable
-    int amount;         // 0-based emote index
-    float tSoundEnd;    // GameTime() sound context: <0.0 no sound, otherwise expected sound end time
-    MoveType movetype;  // restore movetype when emote is finished
-    int sequence;       // for restoration
-    bool firstCycle;    // don't reset animation until at least one cycle has completed
-    float lastCycle;    // check when cycle jumps backwards -> set firstCycle to false
-    bool loop;          // if dance is expected to loop, from EmoteData and sequence flags
+    int ent;                // Dancing entity. <=0 if slot is fully free and cleanup is complete (emote entref is invalid)
+    int emoteRef;           // Invisible prop_dynamic that does the dancing. Clients and skinRef bonemerge to it
+    int skinRef;            // commentary_dummy. Not always used
+    int modelIndex;         // Entity model in modelprecache stringtable
+    int amount;             // 0-based emote index
+    float tSoundEnd;        // GameTime() sound context: <0.0 no sound, otherwise expected sound end time
+    MoveType movetype;      // restore movetype when emote is finished
+    int sequence;           // for restoration
+    bool firstCycle;        // don't reset animation until at least one cycle has completed
+    float cycle;            // track m_flCycle -> check when cycle jumps backwards -> set firstCycle to false
+    bool loop;              // animation and sound sync
+    char anim[ENTRY_SIZE];  // looping animation name
+    bool driver_animation;  // loop -> animation is the main driver (otherwise sound is the main driver)
 }
 
 Dancer g_Dancers[MAXDANCERS];
@@ -431,6 +307,78 @@ public void OnPluginStart()
         g_Dancers[i].skinRef =   INVALID_ENT_REFERENCE;
     }
 
+    g_bDataFail = !ReadData();
+}
+
+// Read sourcemod/data/fnemotes_near.txt
+bool ReadData()
+{
+    g_Emotes = new ArrayList(sizeof(EmoteData));
+    g_Dances = new ArrayList(sizeof(EmoteData));
+    char path[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, path, sizeof(path), "data/fnemotes_near.txt");
+    KeyValues kv = new KeyValues("fnemotes");
+    if (!kv.ImportFromFile(path))
+    {
+        LogError("Failed to load %s", path);
+        delete kv;
+        return false;
+    }
+    if (!ReadModel(kv,g_bL4D2 ? "L4D2" : "L4D1"))
+    {
+        delete kv;
+        return false;
+    }
+    ReadEmoteSection(kv, "Emotes", g_Emotes);
+    ReadEmoteSection(kv, "Dances", g_Dances);
+    delete kv;
+    EMOTES_COUNT = g_Emotes.Length;
+    DANCES_COUNT = g_Dances.Length;
+    TOTAL_COUNT  = EMOTES_COUNT+DANCES_COUNT;
+    return true;
+}
+
+bool ReadModel(KeyValues kv, const char[] section)
+{
+    kv.Rewind();
+    if (!kv.JumpToKey(section))
+    {
+        LogError("Failed to read data/fnemotes_near.txt section %s", section);
+        return false;
+    }
+    kv.GetString("model", g_sModelBase, PLATFORM_MAX_PATH);
+    TrimString(g_sModelBase);
+    return g_sModelBase[0] != 0;
+}
+
+void ReadEmoteSection(KeyValues kv, const char[] section, ArrayList list)
+{
+    kv.Rewind();
+    if (!kv.JumpToKey(section)) return;
+    EmoteData data;
+    do
+    {
+        kv.GetString("name", data.name, ENTRY_SIZE);
+        kv.GetString("intro", data.intro, ENTRY_SIZE);
+        kv.GetString("loop", data.loop, ENTRY_SIZE);
+        kv.GetString("sound", data.sound, ENTRY_SIZE);
+        kv.GetString("sound_intro", data.sound_intro, ENTRY_SIZE);
+        data.driver_animation = kv.GetNum("driver_animation", 0) != 0;
+        TrimString(data.name);
+        TrimString(data.intro);
+        TrimString(data.loop);
+        TrimString(data.sound);
+        TrimString(data.sound_intro);
+        if (data.name[0] == 0 || data.intro[0] == 0)
+        {
+            static char key[ENTRY_SIZE];
+            kv.GetSectionName(key, ENTRY_SIZE);
+            LogError("Missing name or intro in %s/%s", section, key);
+            continue;
+        }
+        list.PushArray(data, sizeof(data));
+    }
+    while (kv.GotoNextKey());
 }
 
 public void OnEntityCreated(int entity, const char[] classname)
@@ -569,13 +517,9 @@ int Native_EmoteEntity(Handle plugin, int numParams)
 
 public void OnMapStart()
 {    
-    g_iModelIndexFake = PrecacheModel(FILE_MODEL_FAKE, true);
+    if (g_bDataFail) return;
 
-    char base[PLATFORM_MAX_PATH];
-    char path[PLATFORM_MAX_PATH];
-    strcopy(base, sizeof(base), g_bL4D2 ? FILE_MODEL_BASE_L4D2 : FILE_MODEL_BASE_L4D1);
-
-    FormatEx(g_sModelPath, PLATFORM_MAX_PATH, "%s.mdl", base);
+    FormatEx(g_sModelPath, PLATFORM_MAX_PATH, "%s.mdl", g_sModelBase);
     g_bModelFail = PrecacheModel(g_sModelPath, true)<=0;
 
     if (g_bModelFail)
@@ -586,11 +530,15 @@ public void OnMapStart()
 
     AddFileToDownloadsTable(g_sModelPath);
 
-    FormatEx(path, PLATFORM_MAX_PATH, "%s.vvd", base);
+    char path[PLATFORM_MAX_PATH];
+
+    FormatEx(path, PLATFORM_MAX_PATH, "%s.vvd", g_sModelBase);
     AddFileToDownloadsTable(path);
     
-    FormatEx(path, PLATFORM_MAX_PATH, "%s.dx90.vtx", base);
+    FormatEx(path, PLATFORM_MAX_PATH, "%s.dx90.vtx", g_sModelBase);
     AddFileToDownloadsTable(path);
+
+    g_iModelIndexFake = PrecacheModel(FILE_MODEL_FAKE, true);
 
     g_bSoundsCached = false;
     g_bMapStarted = true;
@@ -616,45 +564,42 @@ public void OnConfigsExecuted()
     g_bSoundsCached = false;
     if (!g_cvSounds.BoolValue || g_bModelFail)
         return;
-
     bool soundlib = GetFeatureStatus(FeatureType_Native, "GetSoundLengthFloat") == FeatureStatus_Available;
     if (g_cvSoundLoop.BoolValue && !soundlib)
         LogError("https://github.com/Adrianilloo/soundlib is not installed. Looping sounds will not restart correctly.");
-
-    char sound[ENTRY_SIZE];
-    for (int i = 0; i < EMOTES_COUNT; i++)
-    {
-        strcopy(sound,ENTRY_SIZE,g_Emotes[i].sound);
-        if (!StrEqual(sound, ""))
-        {
-            if (StrContains(sound, ",") != -1)
-            {
-                char sounds[8][ENTRY_SIZE];
-                int count = ExplodeString(sound, ",", sounds, sizeof(sounds), sizeof(sounds[]));
-                for (int j = 0; j < count; j++)
-                    PrecacheEmoteSound(sounds[j],soundlib);
-            }
-            else
-                PrecacheEmoteSound(sound,soundlib);
-        }
-    }
-    for (int i = 0; i < DANCES_COUNT; i++)
-    {
-        strcopy(sound,ENTRY_SIZE,g_Dances[i].sound);
-        if (!StrEqual(sound, ""))
-        {
-            if (StrContains(sound, ",") != -1)
-            {
-                char sounds[8][ENTRY_SIZE];
-                int count = ExplodeString(sound, ",", sounds, sizeof(sounds), sizeof(sounds[]));
-                for (int j = 0; j < count; j++)
-                    PrecacheEmoteSound(sounds[j],soundlib);
-            }
-            else
-                PrecacheEmoteSound(sound,soundlib);
-        }
-    }
+    StringMap precached = new StringMap(); // precache all unique sounds once
+    PrecacheEmoteSoundList(g_Emotes, soundlib, precached);
+    PrecacheEmoteSoundList(g_Dances, soundlib, precached);
+    delete precached;
     g_bSoundsCached = true;
+}
+
+// Precache ArrayList of EmoteData sound files
+void PrecacheEmoteSoundList(ArrayList list, bool soundlib, StringMap precached)
+{
+    EmoteData data;
+    int size = sizeof(EmoteData);
+    for (int i = 0; i < list.Length; i++)
+    {
+        list.GetArray(i, data, size);
+        PrecacheEmoteSounds(data.sound,       soundlib, precached);
+        PrecacheEmoteSounds(data.sound_intro, soundlib, precached);
+    }
+}
+
+// Precache all comma-separated sounds
+void PrecacheEmoteSounds(const char[] sound, bool soundlib, StringMap precached)
+{
+    if (sound[0]==0) return;
+    char sounds[8][ENTRY_SIZE];
+    int count = ExplodeString(sound, ",", sounds, sizeof(sounds), sizeof(sounds[]));
+    for (int i = 0; i < count; i++)
+    {
+        TrimString(sounds[i]);
+        if (sounds[i][0]==0) continue;
+        if (precached.SetValue(sounds[i], 1, false))
+            PrecacheEmoteSound(sounds[i], soundlib);
+    }
 }
 
 // Precache a single emote sound, skipping missing files.
@@ -1008,12 +953,19 @@ Action Command_List_Emotes(int client, int args)
     ReplyToCommand(client,"%d -> random emote", PERFORM_RANDOM_EMOTE+1);
     ReplyToCommand(client,"%d -> random dance", PERFORM_RANDOM_DANCE+1);
     ReplyToCommand(client,"%d -> stop", PERFORM_STOP+1);
+    char buffer[ENTRY_SIZE];
     for (int i = 0; i < TOTAL_COUNT; i++)
     {
         if (i<EMOTES_COUNT)
-            ReplyToCommand(client,"%d -> %s (emote)", i+1, g_Emotes[i].name);
+        {
+            g_Emotes.GetString(i,buffer,ENTRY_SIZE,POS_NAME);
+            ReplyToCommand(client,"%d -> %s (emote)", i+1, buffer);
+        }
         else
-            ReplyToCommand(client,"%d -> %s (dance)", i+1, g_Dances[i-EMOTES_COUNT].name);
+        {
+            g_Dances.GetString(i-EMOTES_COUNT,buffer,ENTRY_SIZE,POS_NAME);
+            ReplyToCommand(client,"%d -> %s (dance)", i+1, buffer);
+        }
     }
     return Plugin_Handled;
 }
@@ -1479,7 +1431,7 @@ void PopulateEmotesMenu(Menu menu, int client)
     {
         IntToString(i, info, sizeof(info));
         char name[ENTRY_SIZE], label[128];
-        strcopy(name, ENTRY_SIZE, g_Emotes[i].name);
+        g_Emotes.GetString(i,name,ENTRY_SIZE,POS_NAME);
         if (TranslationPhraseExists(name))
             Format(label, sizeof(label), "[%d] %T", i + 1, name, client);
         else
@@ -1495,7 +1447,7 @@ void PopulateDancesMenu(Menu menu, int client, int infoOffset = 0, int idOffset 
     {
         IntToString(infoOffset + i, info, sizeof(info));
         char name[ENTRY_SIZE], label[128];
-        strcopy(name, ENTRY_SIZE, g_Dances[i].name);
+        g_Dances.GetString(i,name,ENTRY_SIZE,POS_NAME);
         if (TranslationPhraseExists(name))
             Format(label, sizeof(label), "[%d] %T", idOffset + i, name, client);
         else
@@ -1665,9 +1617,8 @@ int MenuHandlerDances(Menu menu, MenuAction action, int param1, int param2)
 // Make ent dance using 0-based EmoteID amount. client is who ordered CreateEmote (for feedback information)
 Action CreateEmote(int ent, int amount, int client = 0)
 {
-    if (!g_bMapStarted || g_bModelFail)
+    if (!g_bMapStarted || g_bDataFail || g_bModelFail)
     {
-        //LogMessage("Map not started");
         return Plugin_Handled;
     }
 
@@ -1963,7 +1914,6 @@ Action CreateEmote(int ent, int amount, int client = 0)
     {
         UnhookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation);
         UnhookSingleEntityOutput(EmoteEnt, "OnAnimationDone", StartLoopAnimation);
-        //StopEmoteSound(ent);
     }
 
     if (IsClient && g_cvHidePlayers.BoolValue)
@@ -1978,8 +1928,6 @@ Action CreateEmote(int ent, int amount, int client = 0)
             }
         }
     }
-    
-    g_Dancers[dancer].amount = amount;
 
     int effects;
 
@@ -2056,25 +2004,51 @@ Action CreateEmote(int ent, int amount, int client = 0)
     SetEntPropFloat(EmoteEnt, Prop_Send, "m_flCycle", 0.0);
     SetEntPropFloat(EmoteEnt, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
     g_Dancers[dancer].firstCycle = true;
-    g_Dancers[dancer].lastCycle = 0.0;
+    g_Dancers[dancer].cycle = 0.0;
 
+    // Check if animation will loop automatically
     bool IsLooping = GetEntProp(EmoteEnt, Prop_Data,"m_bSequenceLoops")>0;
 
-    if (StrEqual(data.loop, "none", false))
+    // Always fire this to know when first animation cycle has finished
+    HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation, false);
+
+    if (data.loop[0] != 0)
     {
-        HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation, true);
-    }
-    else if (!StrEqual(data.loop, ""))
-    {
+        // We force a looping animation in fnemotes_near.txt
         // Start the loop ourselves, otherwise the dance switches to DanceMoves after the intro.
         HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", StartLoopAnimation, true);
         IsLooping = true;
+        g_Dancers[dancer].anim = data.loop;
+    }
+    else
+    {
+        g_Dancers[dancer].anim = data.intro;
     }
 
-    g_Dancers[dancer].loop = IsLooping;
-    
+    // Check if we are going to sync audio and animation
+    if (data.driver_animation)
+    {
+        // Animation drives loop
+        g_Dancers[dancer].loop = data.sound[0]!=0 && IsLooping;
+    }
+    else
+    {
+        // Sound drives loop
+        g_Dancers[dancer].loop = data.sound[0]!=0 && IsLooping && g_cvSoundLoop.BoolValue;
+    }
+
+    CreateEmoteSound(ent,EmoteClass,ghost,data.sound_intro,true);
     if (!CreateEmoteSound(ent,EmoteClass,ghost,data.sound))
         StopEmoteSound(ent);
+    
+    g_Dancers[dancer].amount = amount;
+    g_Dancers[dancer].driver_animation = data.driver_animation;
+
+    if (g_Dancers[dancer].loop)
+    {
+        SetVariantString(g_Dancers[dancer].anim);
+        AcceptEntityInput(EmoteEnt, "SetDefaultAnimation");
+    }
 
     if (g_EmoteForward != null)
     {
@@ -2207,9 +2181,13 @@ stock bool CanWitchDance(int ent)
 void EndAnimation(const char[] output, int caller, int activator, float delay)
 {
     if (caller<=0) return;
-    activator = GetEmoteActivator(EntIndexToEntRef(caller));
-    //LogMessage("EndAnimation %d %d", caller, activator);
-    StopEmote(activator);
+    int ent = GetEmoteActivator(EntIndexToEntRef(caller));
+    if (ent<=0) return;
+    int d = g_iDancers[ent];
+    if (d<0) return;
+    g_Dancers[d].firstCycle = false;
+    if (g_Dancers[d].loop) AnimationFrame(ent);
+    else                   StopEmote(ent);
 }
 
 void StartLoopAnimation(const char[] output, int caller, int activator, float delay)
@@ -2218,20 +2196,14 @@ void StartLoopAnimation(const char[] output, int caller, int activator, float de
     if (ent<=0) return;
     int d = g_iDancers[ent];
     if (d<0) return;
-    int amount = g_Dancers[d].amount;
-    static char anim[ENTRY_SIZE];
-    if (amount>=EMOTES_COUNT)
-        anim = g_Dances[amount-EMOTES_COUNT].loop;
-    else
-        anim = g_Dances[amount-EMOTES_COUNT].loop;
-    SetVariantString(anim);
+    SetVariantString(g_Dancers[d].anim);
     AcceptEntityInput(caller, "SetAnimation", -1, -1, 0);
     SetEntPropFloat(caller, Prop_Send, "m_flCycle", 0.0);
     SetEntPropFloat(caller, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
-    SetVariantString(anim);
+    SetVariantString(g_Dancers[d].anim);
     AcceptEntityInput(caller, "SetDefaultAnimation");
     g_Dancers[d].firstCycle = true;
-    g_Dancers[d].lastCycle = 0.0;
+    g_Dancers[d].cycle = 0.0;
 }
 
 // Return -1 on failure, entity index otherwise
@@ -2418,16 +2390,16 @@ void TerminateEmote(int ent)
 // Sounds/music
 // ============================================================
 
-#define SNDCHAN_EMOTE SNDCHAN_WEAPON
+#define SNDCHAN_EMOTE SNDCHAN_WEAPON // Static, previous sound get overwritten automatically
+#define SNDCHAN_INTRO SNDCHAN_AUTO   // Channel gets assigned automatically
 
 // return true if sound was emitted, otherwise false.
-stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] sound)
+stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] sound, bool intro = false)
 {
+    if (sound[0]==0) return false;
     if (g_iDancers[ent]<0) return false;
-    //if (g_Dancers[g_iDancers[ent]].tSoundEnd>0.0) StopEmoteSound(ent); // prevent sound doubling
     if (!g_cvSounds.BoolValue) return false;
     if (!g_bSoundsCached) return false;
-    if (sound[0]==0) return false;
     if (g_cvSoundVolume.FloatValue<=0.0) return false;
     if (g_cvSoundLevel.IntValue<=0) return false;
     switch (EmoteClass)
@@ -2451,14 +2423,15 @@ stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
         {
             if (!IsClientInGame(i)) continue;
             if (view_as<L4DTeam>(GetClientTeam(i))==L4DTeam_Survivor) continue;
-            EmitSoundToClient(i,relSoundPath, ent, SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
+            EmitSoundToClient(i,relSoundPath, ent, intro ? SNDCHAN_INTRO : SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
         }
     }
     else
     {
-        EmitSoundToAll(relSoundPath, ent, SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
+        EmitSoundToAll(relSoundPath, ent, intro ? SNDCHAN_INTRO : SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
     }
-    g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
+    if (!intro)
+        g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
     //LogMessage("EmitSound %d %s %f", ent, relSoundPath, g_Dancers[g_iDancers[ent]].tSoundEnd-GetGameTime());
     return true;
 }
@@ -2505,9 +2478,9 @@ void StopEmoteSound(int ent)
     static char sound[ENTRY_SIZE];
     int amount = g_Dancers[g_iDancers[ent]].amount;
     if (amount>=EMOTES_COUNT)
-        strcopy(sound,ENTRY_SIZE,g_Dances[amount-EMOTES_COUNT].sound);
+        g_Dances.GetString(amount-EMOTES_COUNT,sound,ENTRY_SIZE,POS_SOUND);
     else
-        strcopy(sound,ENTRY_SIZE,g_Emotes[amount].sound);
+        g_Emotes.GetString(amount,sound,ENTRY_SIZE,POS_SOUND);
     if ( sound[0]==0 || StrEqual(sound,"",false) ) return;
     if (StrContains(sound,",",false) != -1)
     {
@@ -2529,41 +2502,66 @@ void StopEmoteSoundSpecific(int ent, const char[] sound)
     //LogMessage("StopSound %d %s", ent, relSoundPath);
 }
 
-// Check if looping sound should restart
-stock void CheckRestartSound(int ent)
+// Looping animation logic
+stock void AnimationFrame(int ent)
 {
-    if (!g_cvSoundLoop.BoolValue) return;
     int d = g_iDancers[ent];
-    if (!g_Dancers[d].loop) return; // not looping
-    float t_end = g_Dancers[d].tSoundEnd;
-    if (t_end<0.0) return; // No sound
+    if (!g_Dancers[d].loop) return; // Not looping
+    if (g_Dancers[d].tSoundEnd<0.0) return; // No sound
     if (g_Dancers[d].firstCycle)
     {
         float cycle = GetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flCycle");
-        if (cycle>=1.0 || cycle<g_Dancers[d].lastCycle)
+        if (cycle>=0.99 || cycle<g_Dancers[d].cycle)
             g_Dancers[d].firstCycle = false;
-        g_Dancers[d].lastCycle = cycle;
+        g_Dancers[d].cycle = cycle;
     }
-    if (GetGameTime()<t_end) return; // sound is still playing
-    int EmoteClass = GetEmoteClass(ent);
-    int amount = g_Dancers[d].amount;
-    char sound[ENTRY_SIZE];
-    if (amount>=EMOTES_COUNT)
-        strcopy(sound,ENTRY_SIZE,g_Dances[amount-EMOTES_COUNT].sound);
+    bool ReplaySound;
+    bool ReplayAnim;
+    if (g_Dancers[d].driver_animation)
+    {
+        // Animation drives, sound follows.
+        if (!g_Dancers[d].firstCycle)
+        {
+            ReplaySound = true;
+            g_Dancers[d].firstCycle = true;
+            g_Dancers[d].cycle = 0.0;
+        }
+    }
     else
-        strcopy(sound,ENTRY_SIZE,g_Emotes[amount].sound);
-    bool ghost;
-    if (EmoteClass==EMOTECLASS_PLAYER && view_as<L4DTeam>(GetClientTeam(ent)) == L4DTeam_Infected)
-        ghost = GetEntProp(ent, Prop_Send, "m_isGhost")>0;
-    //StopEmoteSound(ent);
-    if (!CreateEmoteSound(ent,EmoteClass,ghost,sound))
-        StopEmoteSound(ent);
-    if (g_Dancers[d].firstCycle) return; // first animation cycle has not finished
-    SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flCycle", 0.0); // for consistent sync
-    SetEntProp(g_Dancers[d].emoteRef, Prop_Send, "m_bClientSideFrameReset",
-        !GetEntProp(g_Dancers[d].emoteRef, Prop_Send, "m_bClientSideFrameReset"));
-    g_Dancers[d].firstCycle = true;
-    g_Dancers[d].lastCycle = 0.0;
+    {
+        // Sound drives, animation follows.
+        if (GetGameTime()>=g_Dancers[d].tSoundEnd)
+        {
+            // Sound ended
+            ReplaySound = true;
+            if (!g_Dancers[d].firstCycle || g_Dancers[d].cycle<=0.01 || g_Dancers[d].cycle>0.99)
+                ReplayAnim = true; // animation cycled at least once or we're close to animation start/end
+        }
+    }
+    if (ReplaySound)
+    {
+        int EmoteClass = GetEmoteClass(ent);
+        int amount = g_Dancers[d].amount;
+        char sound[ENTRY_SIZE];
+        if (amount>=EMOTES_COUNT)
+            g_Dances.GetString(amount-EMOTES_COUNT,sound,ENTRY_SIZE,POS_SOUND);
+        else
+            g_Emotes.GetString(amount,sound,ENTRY_SIZE,POS_SOUND);
+        bool ghost;
+        if (EmoteClass==EMOTECLASS_PLAYER && view_as<L4DTeam>(GetClientTeam(ent)) == L4DTeam_Infected)
+            ghost = GetEntProp(ent, Prop_Send, "m_isGhost")>0;
+        if (!CreateEmoteSound(ent,EmoteClass,ghost,sound))
+            StopEmoteSound(ent);
+    }
+    if (ReplayAnim)
+    {
+        SetVariantString(g_Dancers[d].anim);
+        AcceptEntityInput(g_Dancers[d].emoteRef, "SetAnimation", -1, -1, 0);
+        SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flCycle", 0.0);
+        SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
+        g_Dancers[d].firstCycle = true;
+        g_Dancers[d].cycle = 0.0;
+    }
 }
 
 // ============================================================
@@ -2710,7 +2708,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse)
     }
     int seq = GetEntProp(client, Prop_Send, "m_nSequence");
     if (seq != 0) g_Dancers[g_iDancers[client]].sequence = seq;
-    CheckRestartSound(client);
+    AnimationFrame(client);
     return Plugin_Continue;
 }
 
@@ -2725,7 +2723,7 @@ void ThinkInfected(int ent)
     int seq = GetEntProp(ent, Prop_Send, "m_nSequence");
     if (seq != 0) g_Dancers[g_iDancers[ent]].sequence = seq;
     SetEntProp(ent, Prop_Send, "m_nSequence", 0);
-    CheckRestartSound(ent);
+    AnimationFrame(ent);
 }
 
 void ThinkWitch(int ent)
@@ -2738,7 +2736,7 @@ void ThinkWitch(int ent)
     }
     int seq = GetEntProp(ent, Prop_Send, "m_nSequence");
     if (seq != 0) g_Dancers[g_iDancers[ent]].sequence = seq;
-    CheckRestartSound(ent);
+    AnimationFrame(ent);
 }
 
 // ============================================================
@@ -3023,9 +3021,9 @@ Action Timer_CheckMoveType(Handle timer, any client)
 stock void PopulateEmoteData(int amount, EmoteData data)
 {
     if (amount>=EMOTES_COUNT)
-        data = g_Dances[amount-EMOTES_COUNT];
+        g_Dances.GetArray(amount-EMOTES_COUNT,data,sizeof(EmoteData));
     else
-        data = g_Emotes[amount];
+        g_Emotes.GetArray(amount,data,sizeof(EmoteData));
 }
 
 // Check if entity is dancing, and verify.
