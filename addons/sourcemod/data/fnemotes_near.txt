@@ -238,6 +238,7 @@
 		"name"             "DanceMoves"
 		"intro"            "DanceMoves"
 		"sound"            "ninja_dance_01,dance_soldier_03"
+		"driver_animation" "1"
 	}
 	"Emote_Mask_Off_Intro"
 	{
