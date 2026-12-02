@@ -1785,8 +1785,9 @@ Action CreateEmote(int ent, int amount, int client = 0)
             case EMOTECLASS_WITCH:
             {
                 // Real witch will disappear with model swap to kill glowing eyes. Parent emote to witch.
-                SetVisibility(ent,false);
-                if (g_iModelIndexFake) SetEntProp(ent, Prop_Send, "m_nModelIndex", g_iModelIndexFake);
+                StopAttachedParticles(ent);
+                if (g_iModelIndexFake>0) SetEntProp(ent, Prop_Send, "m_nModelIndex", g_iModelIndexFake);
+                else                     SetVisibility(ent,false); // fallback (glowing eyes won't disappear)
                 SetVariantString("!activator");
                 AcceptEntityInput(EmoteEnt, "SetParent", ent);
                 TeleportEntity(EmoteEnt,{0.0,0.0,0.0},{0.0,0.0,0.0},{0.0,0.0,0.0});
@@ -2004,11 +2005,11 @@ stock bool CanPlayerDance(const int client, L4DTeam team)
 stock bool CanInfectedDance(int ent)
 {
     if (GetEntProp(ent,Prop_Data,"m_iHealth")<=0) return false;
-    // if (g_bL4D2) // Prevent crash when using model change method
-    // {
-    //     if (GetEntProp(ent,Prop_Send,"m_iRequestedWound1")>=0) return false;
-    //     if (GetEntProp(ent,Prop_Send,"m_iRequestedWound2")>=0) return false;
-    // }
+    if (g_bL4D2) // Avoiding floating organs and stuff
+    {
+        if (GetEntProp(ent,Prop_Send,"m_iRequestedWound1")>=0) return false;
+        if (GetEntProp(ent,Prop_Send,"m_iRequestedWound2")>=0) return false;
+    }
     if (g_bSurvivorsLost) return true;
     if (g_bFinale) return false;
     if (g_bL4DD && L4D_IsSurvivalMode()) return false;
@@ -2153,7 +2154,7 @@ void StopEmote(int ent)
         case EMOTECLASS_WITCH:
         {
             SetEntProp(ent, Prop_Send, "m_nModelIndex", modelIndex);
-            SetVisibility(ent,true);
+            if (g_iModelIndexFake<=0) SetVisibility(ent,true); // if fake model index method failed
         }
         case EMOTECLASS_INFECTED:
         {
