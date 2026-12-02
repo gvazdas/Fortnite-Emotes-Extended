@@ -13,18 +13,6 @@
 #pragma newdecls required
 
 #define PLUGIN_VERSION "3.0.0"
-
-// WITCH:
-// fake model method
-
-// INFECTED:
-// hide main infected entity with renderfx and 0 alpha color
-// emote ent follow infected every frame
-// apply visible/invisible to children of infected
-
-// TO DO
-// Test movetype exploits
-
 public Plugin myinfo =
 {
     name = "[L4D1/L4D2] Fortnite Emotes & Dances",
@@ -82,11 +70,6 @@ enum struct EmoteData
 #define POS_SOUND_INTRO EmoteData::sound_intro
 #define POS_DRIVER      EmoteData::driver_animation
 
-// Animations can loop in two ways:
-// 1. You set loop entry in EmoteData to some animation
-// 2. Whoever added the animation to the model flagged it with "loop"
-// If 1 is set, it will override the natural looping animation in the model.
-
 // ============================================================
 // Globals
 // ============================================================
@@ -121,7 +104,6 @@ Handle  g_EmoteForward,
 
 int   g_iWeaponHandEnt[MAXPLAYERS+1] = {INVALID_ENT_REFERENCE,...};
 int   g_EmotesTarget[MAXPLAYERS+1];
-//int   g_iModelPrecache; // modelprecache stringtable index. changes every map
 int   g_iModelIndexFake; // model index for fake model for infected/witch dances
 
 bool  g_bHooked[MAXPLAYERS+1],
@@ -149,24 +131,23 @@ char  g_sModelPath[PLATFORM_MAX_PATH]; // path to .mdl
 enum struct Dancer
 {
     int ent;                // Dancing entity. <=0 if slot is fully free and cleanup is complete (emote entref is invalid)
-    int emoteRef;           // Invisible prop_dynamic that does the dancing. Clients and skinRef bonemerge to it
+    int emoteRef;           // Invisible prop_dynamic that does the dancing. Clients and commentary_dummy bonemerge to it
     int skinRef;            // commentary_dummy. Not always used
-    int modelIndex;         // Entity model in modelprecache stringtable
-    int amount;             // 0-based emote index
+    int modelIndex;         // ent -> model in modelprecache stringtable
+    int amount;             // 0-based emote/dance index, always >=0
     float tSoundEnd;        // GameTime() sound context: <0.0 no sound, otherwise expected sound end time
-    MoveType movetype;      // restore movetype when emote is finished
-    int sequence;           // for sequence restoration
-    bool firstCycle;        // don't reset animation until at least one cycle has completed
-    float cycle;            // track m_flCycle -> set firstCycle to false when it jumps backwards
-    bool sync;              // animation and sound sync. not always needed
-    char anim[ENTRY_SIZE];  // looping animation name
-    bool driver_animation;  // sync -> animation is the main driver, otherwise sound is the main driver (default)
-    bool intro;             // is emote/dance in intro? -> drives firstCycle
+    MoveType movetype;      // ent -> restore movetype when emote is finished
+    int sequence;           // ent -> animation sequence restoration
+    bool firstCycle;        // emoteRef -> don't reset dance until at least one cycle has completed
+    float cycle;            // emoteRef -> set firstCycle to false when m_flCycle jumps backwards
+    bool sync;              // emoteRef -> animation and sound sync. not always needed
+    char anim[ENTRY_SIZE];  // emoteRef -> looping animation name
+    bool driver_animation;  // emoteRef -> sync -> animation is the main driver, otherwise sound is the main driver (default)
+    bool intro;             // emoteRef -> is emote/dance in intro? -> affects firstCycle
 }
 
 Dancer g_Dancers[MAXDANCERS];
-int g_iDancers[MAXENTITIES+1] = {-1,...}; // entity index -> g_Dancers map
-// SM 1.13+: use IntMap and GetMaxEntities()
+int g_iDancers[MAXENTITIES+1] = {-1,...}; // entity index -> g_Dancers map. SM 1.13+: use IntMap and GetMaxEntities()
 
 StringMap g_SoundDuration; // sound file durations
 
@@ -267,20 +248,20 @@ public void OnPluginStart()
     if (g_bL4D2)
         HookEvent("gauntlet_finale_start", 	Event_FinaleStart,      EventHookMode_PostNoCopy);
 
-    g_cvSounds  =       CreateConVar("sm_emotes_sounds",               "1",    "Sounds for 1:player,2:player+witch,3:all. Will activate on next map.", FCVAR_NOTIFY);
-    g_cvSoundVolume  =  CreateConVar("sm_emotes_soundvol",             "1.0",  "Sound volume [0.0,1.0]. Sets maximum loudness.", FCVAR_NOTIFY, true, 0.0, true, 1.0);
-    g_cvSoundLevel  =   CreateConVar("sm_emotes_soundlvl",             "90",   "Sound level in dB [0,180]. Sets how quickly sound fades off.", FCVAR_NOTIFY, true, 0.0, true, 180.0);
-    g_cvSoundLoop  =    CreateConVar("sm_emotes_soundloop",            "1",    "Sounds will loop. Ignored if soundlib extension is not installed. MP3 VBR sounds cannot be used.", FCVAR_NOTIFY);
-    g_cvCooldown      = CreateConVar("sm_emotes_cooldown",             "1.0",  "Cooldown for emotes in seconds. -1 or 0 = no cooldown.", FCVAR_NOTIFY);
-    g_cvFlagEmotesMenu= CreateConVar("sm_emotes_admin_flag_menu",      "",     "admin flag for emotes (empty for all players)");
-    g_cvFlagDancesMenu= CreateConVar("sm_dances_admin_flag_menu",      "",     "admin flag for dances (empty for all players)");
-    g_cvHideWeapons   = CreateConVar("sm_emotes_hide_weapons",         "1",    "(Players) Hide weapons when dancing", FCVAR_NOTIFY);
-    g_cvHidePlayers   = CreateConVar("sm_emotes_hide_enemies",         "0",    "(Players) Hide enemy players when dancing", FCVAR_NOTIFY);
-    g_cvTeleportBack  = CreateConVar("sm_emotes_teleportonend",        "1",    "(Players) Teleport back to position where dance started.", FCVAR_NOTIFY);
-    g_cvSpeed         = CreateConVar("sm_emotes_speed",                "0.84", "Sets the playback speed of the animation.", FCVAR_PROTECTED);
-    g_cvFastCull =      CreateConVar("sm_emotes_fastcull",             "1",    "Fastcull bonemerge. Shadows tend to cut off more but don't jump around sporadically.", FCVAR_NOTIFY);
-    g_cvTeleportFix =   CreateConVar("sm_emotes_teleportfix",          "1",    "(Players) Stop emote if player teleports.", FCVAR_NOTIFY);
-    g_cvSafety =        CreateConVar("sm_emotes_crashguard",           "1",    "Prevents entities from being created close to MaxEntities.", FCVAR_NOTIFY);
+    g_cvSounds  =       CreateConVar("sm_emotes_sounds",           "1",    "Sounds for 1:player,2:player+witch,3:all. Will activate on next map.", FCVAR_NOTIFY);
+    g_cvSoundVolume  =  CreateConVar("sm_emotes_soundvol",         "1.0",  "Sound volume [0.0,1.0]. Sets maximum loudness.", FCVAR_NOTIFY, true, 0.0, true, 1.0);
+    g_cvSoundLevel  =   CreateConVar("sm_emotes_soundlvl",         "90",   "Sound level in dB [0,180]. Sets how quickly sound fades off.", FCVAR_NOTIFY, true, 0.0, true, 180.0);
+    g_cvSoundLoop  =    CreateConVar("sm_emotes_soundloop",        "1",    "Sounds will loop. Ignored if soundlib extension is not installed. MP3 VBR sounds cannot be used.", FCVAR_NOTIFY);
+    g_cvCooldown      = CreateConVar("sm_emotes_cooldown",         "1.0",  "Cooldown for emotes in seconds. -1 or 0 = no cooldown.", FCVAR_NOTIFY);
+    g_cvFlagEmotesMenu= CreateConVar("sm_emotes_admin_flag_menu",  "",     "admin flag for emotes (empty for all players)");
+    g_cvFlagDancesMenu= CreateConVar("sm_dances_admin_flag_menu",  "",     "admin flag for dances (empty for all players)");
+    g_cvHideWeapons   = CreateConVar("sm_emotes_hide_weapons",     "1",    "(Players) Hide weapons when dancing", FCVAR_NOTIFY);
+    g_cvHidePlayers   = CreateConVar("sm_emotes_hide_enemies",     "0",    "(Players) Hide enemy players when dancing", FCVAR_NOTIFY);
+    g_cvTeleportBack  = CreateConVar("sm_emotes_teleportonend",    "1",    "(Players) Teleport back to position where dance started.", FCVAR_NOTIFY);
+    g_cvSpeed         = CreateConVar("sm_emotes_speed",            "0.84", "Sets the playback speed of the animation.", FCVAR_PROTECTED);
+    g_cvFastCull =      CreateConVar("sm_emotes_fastcull",         "1",    "Fastcull bonemerge. Shadows tend to cut off more but don't jump around sporadically.", FCVAR_NOTIFY);
+    g_cvTeleportFix =   CreateConVar("sm_emotes_teleportfix",      "1",    "(Players) Stop emote if player teleports.", FCVAR_NOTIFY);
+    g_cvSafety =        CreateConVar("sm_emotes_crashguard",       "1",    "Prevents entities from being created close to MaxEntities.", FCVAR_NOTIFY);
 
     g_cvProbabilityWitch = CreateConVar("sm_emotes_pwitch", "0.00",
     "Probability for Witches to do a random dance on spawn. 0 to disable.",
@@ -358,13 +339,16 @@ bool ReadEmoteModel(KeyValues kv)
     }
     switch (g_bL4D2)
     {
-        case true:
-            kv.GetString("l4d2", g_sModelBase, PLATFORM_MAX_PATH);
-        case false:
-            kv.GetString("l4d1", g_sModelBase, PLATFORM_MAX_PATH);
+        case true:  kv.GetString("l4d2", g_sModelBase, PLATFORM_MAX_PATH);
+        case false: kv.GetString("l4d1", g_sModelBase, PLATFORM_MAX_PATH);
     }
     TrimString(g_sModelBase);
-    return g_sModelBase[0] != 0;
+    if (!g_sModelBase[0])
+    {
+        LogError("Failed to read data/fnemotes_near.txt Model");
+        return false;
+    }
+    return true;
 }
 
 void ReadEmoteSection(KeyValues kv, const char[] section, ArrayList list)
@@ -393,7 +377,7 @@ void ReadEmoteSection(KeyValues kv, const char[] section, ArrayList list)
             LogError("Missing name or intro in %s/%s", section, key);
             continue;
         }
-        if (data.loop[0]==0 && loop_exists) strcopy(data.loop, ENTRY_SIZE, data.intro); // autofill
+        if (!data.loop[0] && loop_exists) strcopy(data.loop, ENTRY_SIZE, data.intro); // autofill loop with intro value
         list.PushArray(data, sizeof(data));
     }
     while (kv.GotoNextKey());
@@ -471,10 +455,8 @@ public void OnPluginEnd()
 public void OnAllPluginsLoaded()
 {
     g_bL4DD = LibraryExists("left4dhooks");
-    if (!g_bL4DD)
-        LogError("https://github.com/SilvDev/Left4DHooks is not installed. Some features are disabled.");
-    // Check if Finale is active on late plugin start
-    if (!g_bLate) return;
+    if (!g_bL4DD) LogError("https://github.com/SilvDev/Left4DHooks is not installed. Some features are disabled.");
+    if (!g_bLate) return; // Check if Finale is active on late plugin start
     g_bLate = false;
     if (g_bFinale || !g_bL4DD || !g_bMapStarted) return;
     if (!L4D_HasMapStarted()) return;
@@ -493,7 +475,7 @@ public void OnLibraryAdded(const char[] name)
 public void OnLibraryRemoved(const char[] name)
 {
     if (StrEqual(name,"adminmenu",false)) hTopMenu = null;
-    if (strcmp(name,"left4dhooks",false)==0)
+    else if (strcmp(name,"left4dhooks",false)==0)
         g_bL4DD = false;
 }
 
@@ -539,57 +521,47 @@ public void OnMapStart()
 
     FormatEx(g_sModelPath, PLATFORM_MAX_PATH, "%s.mdl", g_sModelBase);
     g_bModelFail = PrecacheModel(g_sModelPath, true)<=0;
-
     if (g_bModelFail)
     {
         LogError("Emote model not found: %s", g_sModelPath);
         return;
     }
-
     AddFileToDownloadsTable(g_sModelPath);
 
     char path[PLATFORM_MAX_PATH];
-
     FormatEx(path, PLATFORM_MAX_PATH, "%s.vvd", g_sModelBase);
     AddFileToDownloadsTable(path);
-    
     FormatEx(path, PLATFORM_MAX_PATH, "%s.dx90.vtx", g_sModelBase);
     AddFileToDownloadsTable(path);
 
     g_iModelIndexFake = PrecacheModel(FILE_MODEL_FAKE, true);
-
     g_bSoundsCached = false;
     g_bMapStarted = true;
-    //g_iModelPrecache = INVALID_STRING_TABLE;
     SetFrameNoDancers(false);
-
     RequestFrame(GetMapBounds);
 }
 
 public void OnMapEnd()
 {
     g_bMapStarted = false;
-    //g_iModelPrecache = INVALID_STRING_TABLE;
     g_bFinale = false;
     g_bRoundEnd = true;
     g_bSoundsCached = false;
-    SetFrameNoDancers(false);
     OnPluginEnd();
 }
 
 public void OnConfigsExecuted()
 {
     g_bSoundsCached = false;
-    if (!g_cvSounds.BoolValue || g_bModelFail)
-        return;
+    if (!g_cvSounds.BoolValue || g_bDataFail || g_bModelFail) return;
     bool soundlib = GetFeatureStatus(FeatureType_Native, "GetSoundLengthFloat") == FeatureStatus_Available;
     if (g_cvSoundLoop.BoolValue && !soundlib)
         LogError("https://github.com/Adrianilloo/soundlib is not installed. Looping sounds will not restart correctly.");
     StringMap precached = new StringMap(); // precache all unique sounds once
     PrecacheEmoteSoundList(g_Emotes, soundlib, precached);
     PrecacheEmoteSoundList(g_Dances, soundlib, precached);
+    g_bSoundsCached = precached.Size>0;
     delete precached;
-    g_bSoundsCached = true;
 }
 
 // Precache ArrayList of EmoteData sound files
@@ -608,51 +580,54 @@ void PrecacheEmoteSoundList(ArrayList list, bool soundlib, StringMap precached)
 // Precache all comma-separated sounds
 void PrecacheEmoteSounds(const char[] sound, bool soundlib, StringMap precached)
 {
-    if (sound[0]==0) return;
-    char sounds[8][ENTRY_SIZE];
-    int count = ExplodeString(sound, ",", sounds, sizeof(sounds), sizeof(sounds[]));
-    for (int i = 0; i < count; i++)
+    char entry[ENTRY_SIZE];
+    int offset, next;
+    while (sound[offset]!=0)
     {
-        TrimString(sounds[i]);
-        if (sounds[i][0]==0) continue;
-        if (precached.SetValue(sounds[i], 1, false))
-            PrecacheEmoteSound(sounds[i], soundlib);
+        next = SplitString(sound[offset], ",", entry, ENTRY_SIZE);
+        if (next == -1) strcopy(entry, ENTRY_SIZE, sound[offset]);
+        ReplaceString(entry, ENTRY_SIZE, ",", "");
+        TrimString(entry);
+        if (entry[0] && !precached.ContainsKey(entry) && PrecacheEmoteSound(entry, soundlib))
+            precached.SetValue(entry,1);
+        if (next == -1) break;
+        offset += next;
     }
 }
 
-// Precache a single emote sound, skipping missing files.
-void PrecacheEmoteSound(const char[] soundName, bool fillDuration = false)
+// Precache a single emote sound, skipping missing/bad files.
+bool PrecacheEmoteSound(const char[] soundName, bool fillDuration = false)
 {
     static char fullPath[PLATFORM_MAX_PATH];
     FormatEx(fullPath, PLATFORM_MAX_PATH, "%s%s.mp3", SOUND_BASE_FULL, soundName);
     if (!FileExists(fullPath, true))
     {
         LogError("Emote sound not found: %s", fullPath);
-        return;
+        return false;
     }
-
-    if (fillDuration) StoreSoundDuration(soundName);
-    
-    AddFileToDownloadsTable(fullPath);
-
     char precachePath[PLATFORM_MAX_PATH];
     FormatEx(precachePath, sizeof(precachePath), "%s%s.mp3", SOUND_BASE_PATH, soundName);
-    PrecacheSound(precachePath);
+    if (!PrecacheSound(precachePath))
+    {
+        LogError("Emote sound precache failed: %s", precachePath);
+        return false;
+    }
+    if (fillDuration) StoreSoundDuration(precachePath);
+    AddFileToDownloadsTable(fullPath);
+    return true;
 }
 
-stock void StoreSoundDuration(const char[] soundName)
+stock void StoreSoundDuration(const char[] precachePath)
 {
     if (g_SoundDuration==null) return;
-    static char soundPath[PLATFORM_MAX_PATH];
-    FormatEx(soundPath, PLATFORM_MAX_PATH, "%s%s.mp3", SOUND_BASE_PATH, soundName);
     float duration;
-    if (g_SoundDuration.GetValue(soundPath, duration)) return; // Already stored
-    Handle hSound = OpenSoundFile(soundPath);
+    if (g_SoundDuration.GetValue(precachePath, duration)) return; // Already stored
+    Handle hSound = OpenSoundFile(precachePath);
     if (!hSound) return;
     duration = GetSoundLengthFloat(hSound);
     delete hSound;
     if (duration<=0.0) return;
-    g_SoundDuration.SetValue(soundPath,duration);
+    g_SoundDuration.SetValue(precachePath,duration);
 }
 
 public void OnClientPutInServer(int client)
@@ -1716,7 +1691,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
     static EmoteData data;
     PopulateEmoteData(amount,data);
 
-    if (data.intro[0]==0 || StrEqual(data.intro,"",false))
+    if (!data.intro[0])
     {
         //LogMessage("Bad intro");
         if (IsClient && ent==client) CReplyToCommand(ent, "%t", "AMIN_1_INVALID");
@@ -2437,7 +2412,7 @@ void TerminateEmote(int ent)
 // return true if sound was emitted, otherwise false.
 stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] sound, bool intro = false)
 {
-    if (sound[0]==0) return false;
+    if (!sound[0]) return false;
     if (g_iDancers[ent]<0) return false;
     if (!g_cvSounds.BoolValue) return false;
     if (!g_bSoundsCached) return false;
@@ -2456,7 +2431,7 @@ stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
     }
     static char relSoundPath[PLATFORM_MAX_PATH];
     GetEmoteRandomSoundPath(sound,relSoundPath,PLATFORM_MAX_PATH);
-    if (relSoundPath[0]==0) return false;
+    if (!relSoundPath[0]) return false;
     // If ghost, emit sound selectively.
     if (ghost)
     {
@@ -2487,11 +2462,12 @@ stock float GetEmoteSoundDuration(const char[] relSoundPath)
     return duration;
 }
 
-// For given sound label with possibly multiple sounds separated by commas, load a random one into buffer.
+static ArrayList soundSep;
+// For given sound label with multiple sounds separated by commas, load a random one into buffer.
 // buffer is relative to sounds folder.
 stock void GetEmoteRandomSoundPath(const char[] sound, char[] buffer, int maxlen)
 {
-    if (sound[0]==0)
+    if (!sound[0])
     {
         buffer[0]=0;
         return;
@@ -2499,15 +2475,39 @@ stock void GetEmoteRandomSoundPath(const char[] sound, char[] buffer, int maxlen
     static char soundNameBuffer[ENTRY_SIZE];
     if (StrContains(sound, ",") != -1)
     {
-        static char sounds[8][ENTRY_SIZE];
-        int count = ExplodeString(sound, ",", sounds, sizeof(sounds), sizeof(sounds[]));
-        strcopy(soundNameBuffer, ENTRY_SIZE, sounds[GetRandomInt(0, count - 1)]);
+        if (soundSep == null) soundSep = new ArrayList(ByteCountToCells(ENTRY_SIZE));
+        else                  soundSep.Clear();
+        int offset, next;
+        while (sound[offset])
+        {
+            next = SplitString(sound[offset], ",", soundNameBuffer, ENTRY_SIZE);
+            if (next == -1) strcopy(soundNameBuffer, ENTRY_SIZE, sound[offset]);
+            ReplaceString(soundNameBuffer, ENTRY_SIZE, ",", "");
+            TrimString(soundNameBuffer);
+            if (soundNameBuffer[0]) soundSep.PushString(soundNameBuffer);
+            if (next == -1) break;
+            offset += next;
+        }
+        int count = soundSep.Length;
+        if (count)
+            soundSep.GetString(count > 1 ? GetRandomInt(0, count - 1) : 0, soundNameBuffer, ENTRY_SIZE);
+        else
+        {
+            buffer[0] = 0;
+            return;
+        }
     }
     else
+    {
         strcopy(soundNameBuffer, ENTRY_SIZE, sound);
-
-    FormatEx(buffer, maxlen,
-        "%s%s.mp3", SOUND_BASE_PATH, soundNameBuffer);
+    }
+    TrimString(soundNameBuffer);
+    if (!soundNameBuffer[0])
+    {
+        buffer[0]=0;
+        return;
+    }
+    FormatEx(buffer, maxlen, "%s%s.mp3", SOUND_BASE_PATH, soundNameBuffer);
 }
 
 // Stop all possible sounds associated with emote/dance
@@ -2522,32 +2522,33 @@ void StopEmoteSound(int ent)
         g_Dances.GetString(amount-EMOTES_COUNT,sound,ENTRY_SIZE,POS_SOUND);
     else
         g_Emotes.GetString(amount,sound,ENTRY_SIZE,POS_SOUND);
-    if ( sound[0]==0 || StrEqual(sound,"",false) ) return;
-    if (StrContains(sound,",",false) != -1)
+    if (!sound[0]) return;
+    char entry[ENTRY_SIZE];
+    int offset, next;
+    while (sound[offset]!=0)
     {
-        static char sounds[8][ENTRY_SIZE];
-        int count = ExplodeString(sound, ",", sounds, sizeof(sounds), sizeof(sounds[]));
-        for (int j = 0; j < count; j++)
-            StopEmoteSoundSpecific(ent,sounds[j]);
+        next = SplitString(sound[offset], ",", entry, ENTRY_SIZE);
+        if (next == -1) strcopy(entry, ENTRY_SIZE, sound[offset]);
+        ReplaceString(entry, ENTRY_SIZE, ",", "");
+        TrimString(entry);
+        if (entry[0]) StopEmoteSoundSpecific(ent,entry);
+        if (next == -1) break;
+        offset += next;
     }
-    else
-        StopEmoteSoundSpecific(ent,sound);
 }
 
 void StopEmoteSoundSpecific(int ent, const char[] sound)
 {
     static char relSoundPath[PLATFORM_MAX_PATH];
-    FormatEx(relSoundPath, PLATFORM_MAX_PATH,
-        "%s%s.mp3", SOUND_BASE_PATH, sound);
+    FormatEx(relSoundPath, PLATFORM_MAX_PATH, "%s%s.mp3", SOUND_BASE_PATH, sound);
     StopSound(ent, SNDCHAN_EMOTE, relSoundPath);
-    //LogMessage("StopSound %d %s", ent, relSoundPath);
 }
 
-// Check if sound and animation is synchronized if needed.
+// Check if sound and animation need to be synchronized
 stock void CheckSync(int ent)
 {
     int d = g_iDancers[ent];
-    if (!g_Dancers[d].sync) return; // Not looping
+    if (!g_Dancers[d].sync) return; // Disabled
     if (g_Dancers[d].tSoundEnd<0.0) return; // No sound
     if (g_Dancers[d].firstCycle)
     {

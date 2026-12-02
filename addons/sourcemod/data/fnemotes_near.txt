@@ -1,12 +1,20 @@
-// Required: name, intro.
-// Optional defaults: loop = "", sound = "", sound_intro = "", driver_animation = 0.
-// Sounds must be .mp3 or the engine will refuse to play them unless you rebuild sndcache
+// Required fields:
+// name                  -> this is displayed in Emotes/Dances menu
+// intro                 -> sequence name in .mdl
+
+// Optional fields and their defaults:
+// loop = ""             -> sequence name in .mdl
+// sound = ""            -> .mp3 in sound/kodua/fortnite_emotes/
+// sound_intro = ""      -> .mp3 in sound/kodua/fortnite_emotes/
+// driver_animation = 0.
+
+// sound and sound_intro must be .mp3. The engine refuses to play .wav files unless sndcache is rebuilt on client-side.
 
 // driver_animation:
-// 0 -> animation restarts when sound restarts. soundlib is required for this to work.
-// 1 -> sound restarts when animation restarts. don't need soundlib
+// 0 -> animation restarts when sound restarts. soundlib is required for this to work, otherwise sounds will not loop.
+// 1 -> sound restarts when animation restarts. This guarantees sound will always loop with animation even if soundlib is not present.
 
-// if you add "loop" but leave it empty, it will automatically fill with the "intro" value.
+// If you add a "loop" field but leave it empty, it will automatically fill with the "intro" value.
 
 "fnemotes"
 {
@@ -52,6 +60,7 @@
 		"name"            "Emote_BlowKiss"
 		"intro"           "Emote_BlowKiss"
 		"sound"           "blowkiss"
+		"driver_animation" "1"
 	}
 	"Emote_Calculated"
 	{
@@ -68,12 +77,14 @@
 		"name"            "Emote_Chug"
 		"intro"           "Emote_Chug"
 		"sound"           "gogogo"
+		"driver_animation" "1"
 	}
 	"Emote_Cry"
 	{
 		"name"            "Emote_Cry"
 		"intro"           "Emote_Cry"
 		"sound"           "bananacry"
+		"driver_animation" "1"
 	}
 	"Emote_DustingOffHands"
 	{
@@ -85,30 +96,35 @@
 		"name"            "Emote_DustOffShoulders"
 		"intro"           "Emote_DustOffShoulders"
 		"sound"           "athena_emote_hot_music"
+		"driver_animation" "1"
 	}
 	"Emote_Facepalm"
 	{
 		"name"            "Emote_Facepalm"
 		"intro"           "Emote_Facepalm"
 		"sound"           "athena_emote_facepalm_foley_01"
+		"driver_animation" "1"
 	}
 	"Emote_Fishing"
 	{
 		"name"            "Emote_Fishing"
 		"intro"           "Emote_Fishing"
 		"sound"           "fishing"
+		"driver_animation" "1"
 	}
 	"Emote_Flex"
 	{
 		"name"            "Emote_Flex"
 		"intro"           "Emote_Flex"
 		"sound"           "flexing"
+		"driver_animation" "1"
 	}
 	"Emote_golfclap"
 	{
 		"name"            "Emote_golfclap"
 		"intro"           "Emote_golfclap"
 		"sound"           "clapping"
+		"driver_animation" "1"
 	}
 	"Emote_HandSignals"
 	{
@@ -120,12 +136,14 @@
 		"name"            "Emote_HeelClick"
 		"intro"           "Emote_HeelClick"
 		"sound"           "emote_heelclick"
+		"driver_animation" "1"
 	}
 	"Emote_Hotstuff"
 	{
 		"name"            "Emote_Hotstuff"
 		"intro"           "Emote_Hotstuff"
 		"sound"           "emote_hotstuff"
+		"driver_animation" "1"
 	}
 	"Emote_IBreakYou"
 	{
@@ -137,6 +155,7 @@
 		"name"            "Emote_IHeartYou"
 		"intro"           "Emote_IHeartYou"
 		"sound"           "iheartyou"
+		"driver_animation" "1"
 	}
 	"Emote_Kung-Fu_Salute"
 	{
@@ -156,12 +175,14 @@
 		"name"            "Emote_Luchador"
 		"intro"           "Emote_Luchador"
 		"sound"           "emote_luchador"
+		"driver_animation" "1"
 	}
 	"Emote_Make_It_Rain"
 	{
 		"name"            "Emote_Make_It_Rain"
 		"intro"           "Emote_Make_It_Rain"
 		"sound"           "athena_emote_makeitrain_music"
+		"driver_animation" "1"
 	}
 	"Emote_NotToday"
 	{
@@ -193,18 +214,21 @@
 		"name"            "Emote_Salute"
 		"intro"           "Emote_Salute"
 		"sound"           "athena_emote_salute_foley_01"
+		"driver_animation" "1"
 	}
 	"Emote_Snap"
 	{
 		"name"            "Emote_Snap"
 		"intro"           "Emote_Snap"
 		"sound"           "emote_snap1"
+		"driver_animation" "1"
 	}
 	"Emote_StageBow"
 	{
 		"name"            "Emote_StageBow"
 		"intro"           "Emote_StageBow"
 		"sound"           "emote_stagebow"
+		"driver_animation" "1"
 	}
 	"Emote_Wave2"
 	{
@@ -216,18 +240,21 @@
 		"name"            "Emote_Yeet"
 		"intro"           "Emote_Yeet"
 		"sound"           "emote_yeet"
+		"driver_animation" "1"
 	}
 	"Emote_Cena"
 	{
 		"name"            "Emote_Cena"
 		"intro"           "Emote_Cena"
 		"sound"           "cant_c_me"
+		"driver_animation" "1"
 	}
 	"Emote_Lebron"
 	{
 		"name"            "Emote_Lebron"
 		"intro"           "Emote_Lebron"
 		"sound"           "lebronjame"
+		"driver_animation" "1"
 	}
 }
 
