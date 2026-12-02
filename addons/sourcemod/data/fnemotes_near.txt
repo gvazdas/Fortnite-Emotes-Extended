@@ -6,6 +6,8 @@
 // 0 -> animation restarts when sound restarts. soundlib is required for this to work.
 // 1 -> sound restarts when animation restarts. don't need soundlib
 
+// if you add "loop" but leave it empty, it will automatically fill with the "intro" value.
+
 "fnemotes"
 {
 
@@ -43,6 +45,7 @@
 		"intro"           "Emote_Celebration_Loop"
 		"loop"            "Emote_Celebration_Loop"
 		"sound"           "jubilation"
+		"driver_animation" "1"
 	}
 	"Emote_BlowKiss"
 	{
@@ -146,6 +149,7 @@
 		"intro"           "Emote_Laugh"
 		"loop"            "Emote_Laugh_CT"
 		"sound"           "emote_laugh_01"
+		"driver_animation" "1"
 	}
 	"Emote_Luchador"
 	{
@@ -233,9 +237,7 @@
 	{
 		"name"             "DanceMoves"
 		"intro"            "DanceMoves"
-		"loop"             "DanceMoves"
 		"sound"            "ninja_dance_01,dance_soldier_03"
-		"driver_animation" "1"
 	}
 	"Emote_Mask_Off_Intro"
 	{
@@ -612,7 +614,7 @@
 		"intro"           "Emote_NeverGonna"
 		"loop"            "Emote_NeverGonna"
 		"sound"           "emote_nevergonna"
-		"driver_animation" "1"
+		//"driver_animation" "1"
 	}
 	"Emote_NinjaStyle"
 	{
