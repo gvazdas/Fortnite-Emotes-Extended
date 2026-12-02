@@ -97,7 +97,8 @@ ConVar  g_cvHidePlayers, // Players only
         g_cvMaxDancers, // Maximum dancing entities on server
         g_cvFastCull, // BONEMERGE_FASTCULL
         g_cvSafety, // Guard entity limit
-        g_cvTeleportFix; // Players only
+        g_cvTeleportFix, // Players only
+        g_cvLoud;  // Sets SNDCHAN for emote sounds
 
 Handle  g_EmoteForward,
         g_EmoteForward_Pre;
@@ -262,6 +263,7 @@ public void OnPluginStart()
     g_cvFastCull =      CreateConVar("sm_emotes_fastcull",         "1",    "Fastcull bonemerge. Shadows tend to cut off more but don't jump around sporadically.", FCVAR_NOTIFY);
     g_cvTeleportFix =   CreateConVar("sm_emotes_teleportfix",      "1",    "(Players) Stop emote if player teleports.", FCVAR_NOTIFY);
     g_cvSafety =        CreateConVar("sm_emotes_crashguard",       "1",    "Prevents entities from being created close to MaxEntities.", FCVAR_NOTIFY);
+    g_cvLoud =          CreateConVar("sm_emotes_loud",             "0",    "Play emote sounds on channel with uncapped volume. Stacked sounds can get EXTREMELY, EXTREMELY LOUD.", FCVAR_NOTIFY);
 
     g_cvProbabilityWitch = CreateConVar("sm_emotes_pwitch", "0.00",
     "Probability for Witches to do a random dance on spawn. 0 to disable.",
@@ -1925,7 +1927,6 @@ Action CreateEmote(int ent, int amount, int client = 0)
     if (!IsLooping) HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation, true);
 
     // Check if we are going to sync audio and animation
-    CreateEmoteSound(ent,EmoteClass,ghost,data.sound_intro,true);
     if (!CreateEmoteSound(ent,EmoteClass,ghost,data.sound))
     {
         g_Dancers[dancer].sync = false;
@@ -1936,6 +1937,8 @@ Action CreateEmote(int ent, int amount, int client = 0)
         if (data.driver_animation) g_Dancers[dancer].sync = IsLooping;
         else                       g_Dancers[dancer].sync = IsLooping && g_cvSoundLoop.BoolValue;
     }
+
+    CreateEmoteSound(ent,EmoteClass,ghost,data.sound_intro,true);
     
     g_Dancers[dancer].amount = amount;
     g_Dancers[dancer].driver_animation = data.driver_animation;
@@ -2216,8 +2219,18 @@ void TerminateEmote(int ent)
 // Sounds/music
 // ============================================================
 
-#define SNDCHAN_EMOTE SNDCHAN_WEAPON // Static channel, previous sound gets overwritten automatically
-#define SNDCHAN_INTRO SNDCHAN_AUTO   // Channel gets assigned automatically
+// Static channels, previous sound gets overwritten automatically
+#define SNDCHAN_EMOTE      SNDCHAN_ITEM
+#define SNDCHAN_EMOTE_LOUD SNDCHAN_WEAPON
+
+// Channel gets assigned automatically
+#define SNDCHAN_INTRO SNDCHAN_AUTO
+
+stock int GetChan()
+{
+    if (g_cvLoud.BoolValue) return SNDCHAN_EMOTE_LOUD;
+    else                    return SNDCHAN_EMOTE;
+}
 
 // return true if sound was emitted, otherwise false.
 stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] sound, bool intro = false)
@@ -2248,12 +2261,12 @@ stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
         {
             if (!IsClientInGame(i)) continue;
             if (view_as<L4DTeam>(GetClientTeam(i))==L4DTeam_Survivor) continue;
-            EmitSoundToClient(i,relSoundPath, ent, intro ? SNDCHAN_INTRO : SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
+            EmitSoundToClient(i,relSoundPath,ent,intro ? SNDCHAN_INTRO : GetChan(),g_cvSoundLevel.IntValue,_,g_cvSoundVolume.FloatValue);
         }
     }
     else
     {
-        EmitSoundToAll(relSoundPath, ent, intro ? SNDCHAN_INTRO : SNDCHAN_EMOTE, g_cvSoundLevel.IntValue, SND_NOFLAGS, g_cvSoundVolume.FloatValue);
+        EmitSoundToAll(relSoundPath,ent,intro ? SNDCHAN_INTRO : GetChan(),g_cvSoundLevel.IntValue,_,g_cvSoundVolume.FloatValue);
     }
     if (!intro) g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
     return true;
@@ -2345,7 +2358,8 @@ void StopEmoteSoundSpecific(int ent, const char[] sound)
 {
     static char relSoundPath[PLATFORM_MAX_PATH];
     FormatEx(relSoundPath, PLATFORM_MAX_PATH, "%s%s.mp3", SOUND_BASE_PATH, sound);
-    StopSound(ent, SNDCHAN_EMOTE, relSoundPath);
+    StopSound(ent, SNDCHAN_EMOTE,      relSoundPath);
+    StopSound(ent, SNDCHAN_EMOTE_LOUD, relSoundPath);
 }
 
 // Check if sound and animation need to be synchronized
