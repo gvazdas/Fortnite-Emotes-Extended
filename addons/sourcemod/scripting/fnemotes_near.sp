@@ -1576,10 +1576,13 @@ int MenuHandlerDances(Menu menu, MenuAction action, int param1, int param2)
 Action CreateEmote(int ent, int amount, int client = 0)
 {
     if (!g_bMapStarted || g_bDataFail || g_bModelFail)
+    {
+        StopEmote(ent);
         return Plugin_Handled;
+    }
     
     int EmoteClass = GetEmoteClass(ent);
-    if (EmoteClass==EMOTECLASS_INVALID)
+    if (EmoteClass<=EMOTECLASS_INVALID)
     {
         StopEmote(ent);
         return Plugin_Handled;
@@ -1587,82 +1590,74 @@ Action CreateEmote(int ent, int amount, int client = 0)
     
     bool IsClient = EmoteClass==EMOTECLASS_PLAYER;
     bool IsDancing = IsEntityDancing(ent); // verifies emote entity reference as well
+    L4DTeam team = IsClient ? view_as<L4DTeam>(GetClientTeam(ent)) : L4DTeam_Infected;
 
     if (!IsDancing)
     {
-        if (g_bFrameNoDancers)
-        {
-            if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
-            return Plugin_Handled;
-        }
         if (IsCooldown(ent))
         {
             if (IsClient && ent==client) CReplyToCommand(ent, "%t", "COOLDOWN_EMOTES");
             return Plugin_Handled;
         }
+        ApplyCooldown(ent);
+        if (g_bFrameNoDancers)
+        {
+            if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
+            return Plugin_Handled;
+        }
+        switch (EmoteClass)
+        {
+            case EMOTECLASS_PLAYER:
+            {
+                if (!IsPlayerAlive(ent))
+                {
+                    if (IsClient && ent==client) CReplyToCommand(ent, "%t", "MUST_BE_ALIVE");
+                    return Plugin_Handled;
+                }
+                if (!EmoteValidGround(ent))
+                {
+                    if (IsClient && ent==client) CReplyToCommand(ent, "%t", "STAY_ON_GROUND");
+                    return Plugin_Handled;
+                }
+                if (!IsDancing && GetEntPropEnt(ent, Prop_Send, "moveparent")>0)
+                {
+                    if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
+                    return Plugin_Handled;
+                }
+                if (IsThrowingRock(ent))
+                {
+                    if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
+                    return Plugin_Handled;
+                }
+                if (!CanPlayerDance(ent,team))
+                {
+                    if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
+                    return Plugin_Handled;
+                }
+            }
+            case EMOTECLASS_INFECTED:
+            {
+                if (!CanInfectedDance(ent)) return Plugin_Handled;
+            }
+            case EMOTECLASS_WITCH:
+            {
+                if (!CanWitchDance(ent)) return Plugin_Handled;
+            }
+        }
     }
-
-    ApplyCooldown(ent);
+    else
+    {
+        ApplyCooldown(ent);
+    }
 
     static EmoteData data;
     PopulateEmoteData(amount,data);
 
     if (!data.intro[0])
     {
+        StopEmote(ent);
         if (IsClient && ent==client) CReplyToCommand(ent, "%t", "AMIN_1_INVALID");
         return Plugin_Handled;
-    }
-
-    L4DTeam team = L4DTeam_Infected;
-
-    switch (EmoteClass)
-    {
-        case EMOTECLASS_PLAYER:
-        {
-            if (!IsPlayerAlive(ent))
-            {
-                if (IsClient && ent==client) CReplyToCommand(ent, "%t", "MUST_BE_ALIVE");
-                return Plugin_Handled;
-            }
-            if (!EmoteValidGround(ent))
-            {
-                if (IsClient && ent==client) CReplyToCommand(ent, "%t", "STAY_ON_GROUND");
-                return Plugin_Handled;
-            }
-            if (!IsDancing && GetEntPropEnt(ent, Prop_Send, "moveparent")>0)
-            {
-                if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
-                return Plugin_Handled;
-            }
-            team = view_as<L4DTeam>(GetClientTeam(ent));
-            if (IsThrowingRock(ent))
-            {
-                if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
-                return Plugin_Handled;
-            }
-            if (!CanPlayerDance(ent,team))
-            {
-                if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
-                return Plugin_Handled;
-            }
-        }
-        case EMOTECLASS_INFECTED:
-        {
-            if (!CanInfectedDance(ent)) return Plugin_Handled;
-        }
-        case EMOTECLASS_WITCH:
-        {
-            if (!CanWitchDance(ent)) return Plugin_Handled;
-        }
-    }
-
-    if (g_EmoteForward_Pre != null)
-    {
-        Action res = Plugin_Continue;
-        Call_StartForward(g_EmoteForward_Pre);
-        Call_PushCell(ent);
-        Call_Finish(res);
-        if (res != Plugin_Continue) return Plugin_Handled;
     }
 
     int EmoteEnt = -1;
@@ -1681,6 +1676,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
         dancer = GetFreeDancer();
         if (dancer<0)
         {
+            StopEmote(ent);
             if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
             return Plugin_Handled;
         }
@@ -1725,12 +1721,27 @@ Action CreateEmote(int ent, int amount, int client = 0)
         else          GetEntPropString(ent, Prop_Data, "m_ModelName", model, PLATFORM_MAX_PATH);
     }
 
+    if (g_EmoteForward_Pre != null)
+    {
+        Action res = Plugin_Continue;
+        Call_StartForward(g_EmoteForward_Pre);
+        Call_PushCell(ent);
+        Call_Finish(res);
+        if (res != Plugin_Continue)
+        {
+            StopEmote(ent);
+            if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
+            return Plugin_Handled;
+        }
+    }
+
     if (EmoteEnt<=0)
     {
         EmoteEnt = CreateEntityByName("prop_dynamic_override");
         if (EmoteEnt<=0 || !IsValidEntity(EmoteEnt))
         {
             StopEmote(ent);
+            if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
             return Plugin_Handled;
         }
         DispatchKeyValue(EmoteEnt, "targetname",            "emote");
@@ -1944,6 +1955,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
         else                       g_Dancers[dancer].sync = IsLooping && g_cvSoundLoop.BoolValue;
     }
 
+    // Process intro sounds
     if (!CreateEmoteSound(ent,EmoteClass,ghost,data.sound_intro,true))
         StopEmoteSound(ent,true);
     
