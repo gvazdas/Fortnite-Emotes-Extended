@@ -1932,7 +1932,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
 
     if (!IsLooping) HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation, true);
 
-    // Check if we are going to sync audio and animation
+    // Check if we are going to sync looping audio and animation
     if (!CreateEmoteSound(ent,EmoteClass,ghost,data.sound))
     {
         g_Dancers[dancer].sync = false;
@@ -2407,8 +2407,7 @@ stock void CheckSync(int ent)
         if (!g_Dancers[d].firstCycle)
         {
             ReplaySound = true;
-            g_Dancers[d].firstCycle = true;
-            g_Dancers[d].cycle = 0.0;
+            ReplayAnim = true;
         }
     }
     else
@@ -2421,6 +2420,11 @@ stock void CheckSync(int ent)
             if (!g_Dancers[d].firstCycle || g_Dancers[d].cycle<=0.01 || g_Dancers[d].cycle>=0.99)
                 ReplayAnim = true; // animation cycled at least once or we're close to animation start/end
         }
+    }
+    if (ReplaySound && ReplayAnim)
+    {
+        CreateEmote(ent,g_Dancers[d].amount);
+        return;
     }
     if (ReplaySound)
     {
