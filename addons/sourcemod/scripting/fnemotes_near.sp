@@ -251,6 +251,10 @@ public void OnPluginStart()
         HookEvent("gauntlet_finale_start", 	Event_FinaleStart,      EventHookMode_PostNoCopy);
 
     g_cvSounds  =       CreateConVar("sm_emotes_sounds",           "1",    "Sounds for 1:player,2:player+witch,3:all. Will activate on next map.", FCVAR_NOTIFY);
+    g_cvSounds.AddChangeHook(Changed_SNDCHAN);
+    g_cvLoud =          CreateConVar("sm_emotes_loud",             "-1",   "-1 SNDCHAN_AUTO | 0 SNDCHAN_ITEM | 1 SNDCHAN_WEAPON. 1 can be VERY LOUD!", FCVAR_NOTIFY);
+    g_cvLoud.AddChangeHook(Changed_SNDCHAN);
+
     g_cvSoundVolume  =  CreateConVar("sm_emotes_soundvol",         "1.0",  "Sound volume [0.0,1.0]. Sets maximum loudness.", FCVAR_NOTIFY, true, 0.0, true, 1.0);
     g_cvSoundLevel  =   CreateConVar("sm_emotes_soundlvl",         "90",   "Sound level in dB [0,180]. Sets how quickly sound fades off.", FCVAR_NOTIFY, true, 0.0, true, 180.0);
     g_cvSoundLoop  =    CreateConVar("sm_emotes_soundloop",        "1",    "Sounds will loop. Ignored if soundlib extension is not installed. MP3 VBR sounds cannot be used.", FCVAR_NOTIFY);
@@ -264,9 +268,7 @@ public void OnPluginStart()
     g_cvFastCull =      CreateConVar("sm_emotes_fastcull",         "1",    "Fastcull bonemerge. Shadows tend to cut off more but don't jump around sporadically.", FCVAR_NOTIFY);
     g_cvTeleportFix =   CreateConVar("sm_emotes_teleportfix",      "1",    "(Players) Stop emote if player teleports.", FCVAR_NOTIFY);
     g_cvSafety =        CreateConVar("sm_emotes_crashguard",       "1",    "Prevents entities from being created close to MaxEntities.", FCVAR_NOTIFY);
-    
-    g_cvLoud =          CreateConVar("sm_emotes_loud",             "0",    "-1 SNDCHAN_AUTO | 0 SNDCHAN_ITEM | 1 SNDCHAN_WEAPON. 1 can be VERY LOUD!", FCVAR_NOTIFY);
-    g_cvLoud.AddChangeHook(Changed_SNDCHAN);
+
 
     g_cvProbabilityWitch = CreateConVar("sm_emotes_pwitch", "0.00",
     "Probability for Witches to do a random dance on spawn. 0 to disable.",
@@ -2448,7 +2450,7 @@ void Changed_SNDCHAN(ConVar convar, const char[] oldValue, const char[] newValue
 void Check_SNDCHAN()
 {
     static bool hooked;
-    bool should_hook = !g_bDataFail && !g_bModelFail && GetChan()!=SNDCHAN_AUTO;
+    bool should_hook = !g_bDataFail && !g_bModelFail && g_cvSounds.BoolValue && g_bSoundsCached && GetChan()!=SNDCHAN_AUTO;
     if (should_hook==hooked) return;
     if (should_hook) AddNormalSoundHook(DancerSound); // Prevent static channel sound from being overriden when entity is dancing
     else             RemoveNormalSoundHook(DancerSound);
