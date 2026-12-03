@@ -145,7 +145,8 @@ enum struct Dancer
     char anim[ENTRY_SIZE];  // emoteRef -> looping animation name
     bool driver_animation;  // emoteRef -> sync -> animation is the main driver, otherwise sound is the main driver (default)
     bool intro;             // emoteRef -> is emote/dance in intro? -> affects firstCycle
-    int SNDCHAN;
+    int SNDCHAN;            // ent -> sound channel where sound is playing
+    bool hasIntro;          // emoteRef -> sync -> fire CreateEmote() if emote/dance has intro separate from loop
 }
 
 Dancer g_Dancers[MAXDANCERS];
@@ -1942,6 +1943,8 @@ Action CreateEmote(int ent, int amount, int client = 0)
         g_Dancers[dancer].intro = false;
     }
 
+    g_Dancers[dancer].hasIntro = g_Dancers[dancer].intro;
+
     if (!IsLooping) HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", EndAnimation, true);
 
     // Check if we are going to sync looping audio and animation
@@ -2434,7 +2437,7 @@ stock void CheckSync(int ent)
                 ReplayAnim = true; // animation cycled at least once or we're close to animation start/end
         }
     }
-    if (ReplaySound && ReplayAnim)
+    if (ReplaySound && ReplayAnim && g_Dancers[d].hasIntro)
     {
         CreateEmote(ent,g_Dancers[d].amount);
         return;
