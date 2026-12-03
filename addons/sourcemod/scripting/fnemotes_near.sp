@@ -3072,7 +3072,7 @@ stock void FillPoseParams(const char[] model, float &pose_rig, float &pose_x, fl
             {  pose_x = 1.0; pose_y=1.0/3.0;  return;    }
         if (StrContains(model, "hulk", false) != -1)
             {  
-                //if (!g_bL4D2) pose_rig = 0.5;
+                if (!g_bL4D2) pose_rig = 0.5; // tank fix
                 pose_x = 1.0;
                 pose_y=  2.0/3.0; 
                 return;
