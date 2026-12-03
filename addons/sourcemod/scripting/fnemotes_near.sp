@@ -1944,7 +1944,8 @@ Action CreateEmote(int ent, int amount, int client = 0)
         else                       g_Dancers[dancer].sync = IsLooping && g_cvSoundLoop.BoolValue;
     }
 
-    CreateEmoteSound(ent,EmoteClass,ghost,data.sound_intro,true);
+    if (!CreateEmoteSound(ent,EmoteClass,ghost,data.sound_intro,true))
+        StopEmoteSound(ent,true);
     
     g_Dancers[dancer].amount = amount;
     g_Dancers[dancer].driver_animation = data.driver_animation;
@@ -2267,6 +2268,10 @@ stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
         g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
         g_Dancers[g_iDancers[ent]].SNDCHAN = chan;
     }
+    else if (chan==SNDCHAN_AUTO)
+    {
+        StopEmoteSound(ent,intro);
+    }
     if (ghost) // If ghost, emit sound selectively.
     {
         for (int i = 1; i <= MaxClients; i++)
@@ -2341,15 +2346,18 @@ stock void GetEmoteRandomSoundPath(const char[] sound, char[] buffer, int maxlen
 }
 
 // Stop all possible sounds associated with emote/dance
-void StopEmoteSound(int ent)
+void StopEmoteSound(int ent, bool intro = false)
 {
     if (g_iDancers[ent]<0) return;
-    if (g_Dancers[g_iDancers[ent]].tSoundEnd<0.0) return; // no sound was played
-    g_Dancers[g_iDancers[ent]].tSoundEnd = -1.0; // mark sound as stopped
+    if (!intro)
+    {
+        if (g_Dancers[g_iDancers[ent]].tSoundEnd<0.0) return; // no sound was played
+        g_Dancers[g_iDancers[ent]].tSoundEnd = -1.0; // mark sound as stopped
+    }
     static char sound[ENTRY_SIZE];
     int amount = g_Dancers[g_iDancers[ent]].amount;
-    if (amount>=EMOTES_COUNT) g_Dances.GetString(amount-EMOTES_COUNT,sound,ENTRY_SIZE,POS_SOUND);
-    else                      g_Emotes.GetString(amount             ,sound,ENTRY_SIZE,POS_SOUND);
+    if (amount>=EMOTES_COUNT) g_Dances.GetString(amount-EMOTES_COUNT,sound,ENTRY_SIZE,intro ? POS_SOUND_INTRO : POS_SOUND);
+    else                      g_Emotes.GetString(amount             ,sound,ENTRY_SIZE,intro ? POS_SOUND_INTRO : POS_SOUND);
     if (!sound[0]) return;
     static char entry[ENTRY_SIZE];
     int offset, next;
