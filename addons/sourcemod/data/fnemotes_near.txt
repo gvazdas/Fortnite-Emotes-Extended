@@ -396,6 +396,7 @@
 		"intro"           "Emote_Dance_RideThePony"
 		"loop"            "Emote_Dance_RideThePony"
 		"sound"           "athena_emote_ridethepony_music_01"
+		"driver_animation" "1"
 	}
 	"Emote_Dab"
 	{

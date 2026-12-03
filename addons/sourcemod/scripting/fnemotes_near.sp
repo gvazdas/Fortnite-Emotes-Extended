@@ -264,7 +264,9 @@ public void OnPluginStart()
     g_cvFastCull =      CreateConVar("sm_emotes_fastcull",         "1",    "Fastcull bonemerge. Shadows tend to cut off more but don't jump around sporadically.", FCVAR_NOTIFY);
     g_cvTeleportFix =   CreateConVar("sm_emotes_teleportfix",      "1",    "(Players) Stop emote if player teleports.", FCVAR_NOTIFY);
     g_cvSafety =        CreateConVar("sm_emotes_crashguard",       "1",    "Prevents entities from being created close to MaxEntities.", FCVAR_NOTIFY);
+    
     g_cvLoud =          CreateConVar("sm_emotes_loud",             "0",    "Play emote sounds on channel with uncapped volume. Stacked sounds can get EXTREMELY, EXTREMELY LOUD.", FCVAR_NOTIFY);
+    g_cvLoud.AddChangeHook(Changed_SNDCHAN);
 
     g_cvProbabilityWitch = CreateConVar("sm_emotes_pwitch", "0.00",
     "Probability for Witches to do a random dance on spawn. 0 to disable.",
@@ -300,8 +302,6 @@ public void OnPluginStart()
     }
 
     g_bDataFail = !ReadData();
-
-    if (!g_bDataFail) AddNormalSoundHook(DancerSound); // Prevent static channel sound from being overriden when entity is dancing
 }
 
 // Read sourcemod/data/fnemotes_near.txt
@@ -564,6 +564,7 @@ public void OnConfigsExecuted()
     PrecacheEmoteSoundList(g_Dances, soundlib, precached);
     g_bSoundsCached = precached.Size>0;
     delete precached;
+    Check_SNDCHAN();
 }
 
 // Precache ArrayList of EmoteData sound files
@@ -2442,12 +2443,29 @@ stock void CheckSync(int ent)
     }
 }
 
+void Changed_SNDCHAN(ConVar convar, const char[] oldValue, const char[] newValue)
+{
+    if (strcmp(oldValue,newValue,false)==0) return;
+    Check_SNDCHAN();
+}
+
+void Check_SNDCHAN()
+{
+    static bool hooked;
+    bool should_hook = !g_bDataFail && !g_bModelFail && GetChan()!=SNDCHAN_AUTO;
+    if (should_hook==hooked) return;
+    if (should_hook) AddNormalSoundHook(DancerSound); // Prevent static channel sound from being overriden when entity is dancing
+    else             RemoveNormalSoundHook(DancerSound);
+    hooked = should_hook;
+}
+
 // Protect static channel sound from being overriden when entity is dancing
 Action DancerSound(int clients[MAXPLAYERS], int &numClients, char sample[PLATFORM_MAX_PATH],
                    int &entity, int &channel, float &volume, int &level, int &pitch, int &flags,
                    char soundEntry[PLATFORM_MAX_PATH], int &seed)
 {
     if (flags&SND_STOP) return Plugin_Continue; // Always let through stop sound commands
+    //LogMessage("DancerSound %d %d %s", entity, channel, sample);
     switch (channel)
     {
         case SNDCHAN_EMOTE,SNDCHAN_EMOTE_LOUD:
