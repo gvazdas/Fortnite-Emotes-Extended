@@ -1589,7 +1589,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
     }
     
     bool IsClient = EmoteClass==EMOTECLASS_PLAYER;
-    bool IsDancing = IsEntityDancing(ent); // verifies emote entity reference as well
+    bool IsDancing = IsEntityDancing(ent); // verifies emoteRef as well
     L4DTeam team = IsClient ? view_as<L4DTeam>(GetClientTeam(ent)) : L4DTeam_Infected;
 
     if (!IsDancing)
@@ -1714,6 +1714,7 @@ Action CreateEmote(int ent, int amount, int client = 0)
     {
         if (GetSafeFreeEdicts(need_edicts)<need_edicts)
         {
+            StopEmote(ent);
             if (IsClient && ent==client) CReplyToCommand(ent, "%t", "CANNOT_USE_NOW");
             return Plugin_Handled;
         }
