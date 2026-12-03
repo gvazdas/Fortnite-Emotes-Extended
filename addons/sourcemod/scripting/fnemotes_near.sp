@@ -1573,6 +1573,8 @@ int MenuHandlerDances(Menu menu, MenuAction action, int param1, int param2)
     return 0;
 }
 
+static int amount_cached = -1;
+
 // Make ent dance using 0-based EmoteID amount. client is who ordered CreateEmote (for feedback information)
 Action CreateEmote(int ent, int amount, int client = 0)
 {
@@ -1652,7 +1654,11 @@ Action CreateEmote(int ent, int amount, int client = 0)
     }
 
     static EmoteData data;
-    PopulateEmoteData(amount,data);
+    if (amount_cached!=amount)
+    {
+        PopulateEmoteData(amount,data);
+        amount_cached = amount;
+    }
 
     if (!data.intro[0])
     {
