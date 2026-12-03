@@ -2224,7 +2224,7 @@ void TerminateEmote(int ent)
 // Sounds/music
 // ============================================================
 
-#define SNDCHAN_EMOTE      SNDCHAN_AUTO // SNDCHAN_ITEM
+#define SNDCHAN_EMOTE      SNDCHAN_ITEM // SNDCHAN_AUTO
 #define SNDCHAN_EMOTE_LOUD SNDCHAN_WEAPON
 
 // Channel gets assigned automatically
@@ -2452,7 +2452,8 @@ void Changed_SNDCHAN(ConVar convar, const char[] oldValue, const char[] newValue
 void Check_SNDCHAN()
 {
     static bool hooked;
-    bool should_hook = !g_bDataFail && !g_bModelFail && GetChan()!=SNDCHAN_AUTO;
+    //bool should_hook = !g_bDataFail && !g_bModelFail && GetChan()!=SNDCHAN_AUTO;
+    bool should_hook = !g_bDataFail && !g_bModelFail;
     if (should_hook==hooked) return;
     if (should_hook) AddNormalSoundHook(DancerSound); // Prevent static channel sound from being overriden when entity is dancing
     else             RemoveNormalSoundHook(DancerSound);
@@ -2464,8 +2465,8 @@ Action DancerSound(int clients[MAXPLAYERS], int &numClients, char sample[PLATFOR
                    int &entity, int &channel, float &volume, int &level, int &pitch, int &flags,
                    char soundEntry[PLATFORM_MAX_PATH], int &seed)
 {
+    //LogMessage("DancerSound %d %d %d %s", entity, channel, flags, sample);
     if (flags&SND_STOP) return Plugin_Continue; // Always let through stop sound commands
-    //LogMessage("DancerSound %d %d %s", entity, channel, sample);
     switch (channel)
     {
         case SNDCHAN_EMOTE,SNDCHAN_EMOTE_LOUD:
@@ -2474,7 +2475,7 @@ Action DancerSound(int clients[MAXPLAYERS], int &numClients, char sample[PLATFOR
             if (channel != g_Dancers[g_iDancers[entity]].SNDCHAN) return Plugin_Continue; // Channel is OK
             if (g_Dancers[g_iDancers[entity]].tSoundEnd<0.0) return Plugin_Continue; // Nothing to protect
             if (strncmp(sample,"kodua",5,false)==0) return Plugin_Continue; // Sound is whitelisted
-            return Plugin_Handled;
+            return Plugin_Stop;
         }
         default:
         {
