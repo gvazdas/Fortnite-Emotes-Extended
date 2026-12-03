@@ -1940,12 +1940,12 @@ Action CreateEmote(int ent, int amount, int client = 0)
         // Start the loop ourselves, otherwise the dance switches to DanceMoves after the intro.
         HookSingleEntityOutput(EmoteEnt, "OnAnimationDone", StartLoopAnimation, true);
         IsLooping = true;
-        g_Dancers[dancer].anim = data.loop;
+        strcopy(g_Dancers[dancer].anim,ENTRY_SIZE,data.loop);
         g_Dancers[dancer].intro = strcmp(data.loop,data.intro,false)!=0;
     }
     else
     {
-        g_Dancers[dancer].anim = data.intro;
+        strcopy(g_Dancers[dancer].anim,ENTRY_SIZE,data.intro);
         g_Dancers[dancer].intro = false;
     }
 
