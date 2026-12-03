@@ -1578,7 +1578,7 @@ static int amount_cached = -1;
 // Make ent dance using 0-based EmoteID amount. client is who ordered CreateEmote (for feedback information)
 Action CreateEmote(int ent, int amount, int client = 0)
 {
-    if (!g_bMapStarted || g_bDataFail || g_bModelFail)
+    if (!g_bMapStarted || g_bDataFail || g_bModelFail || amount<0 || amount>=TOTAL_COUNT)
     {
         StopEmote(ent);
         return Plugin_Handled;
