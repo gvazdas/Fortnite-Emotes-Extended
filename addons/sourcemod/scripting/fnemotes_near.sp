@@ -265,7 +265,7 @@ public void OnPluginStart()
     g_cvTeleportFix =   CreateConVar("sm_emotes_teleportfix",      "1",    "(Players) Stop emote if player teleports.", FCVAR_NOTIFY);
     g_cvSafety =        CreateConVar("sm_emotes_crashguard",       "1",    "Prevents entities from being created close to MaxEntities.", FCVAR_NOTIFY);
     
-    g_cvLoud =          CreateConVar("sm_emotes_loud",             "0",    "Play emote sounds on channel with uncapped volume. Stacked sounds can get EXTREMELY, EXTREMELY LOUD.", FCVAR_NOTIFY);
+    g_cvLoud =          CreateConVar("sm_emotes_loud",             "0",    "-1 SNDCHAN_AUTO | 0 SNDCHAN_ITEM | 1 SNDCHAN_WEAPON. 1 can be VERY LOUD!", FCVAR_NOTIFY);
     g_cvLoud.AddChangeHook(Changed_SNDCHAN);
 
     g_cvProbabilityWitch = CreateConVar("sm_emotes_pwitch", "0.00",
@@ -1901,7 +1901,6 @@ Action CreateEmote(int ent, int amount, int client = 0)
         g_fLastDance[ent] = GetGameTime();
         effects = GetEntProp(ent,Prop_Send,"m_fEffects");
         effects |= EF_BONEMERGE|EF_PARENT_ANIMATES|EF_BONEMERGE_FASTCULL; // need fastcull here or camera will shake
-        effects |= EF_NOSHADOW|EF_NORECEIVESHADOW;
         SetEntProp(ent,Prop_Send,"m_fEffects",effects);
     }
 
@@ -2114,7 +2113,6 @@ void StopEmote(int ent)
         if (g_cvTeleportBack.BoolValue) TeleportEntity(ent, g_fLastPosition[ent], g_fLastAngles[ent], NULL_VECTOR);
         int effects = GetEntProp(ent, Prop_Send, "m_fEffects");
         effects &= ~(EF_BONEMERGE|EF_BONEMERGE_FASTCULL|EF_PARENT_ANIMATES); // Remove bonemerge flags, hopefully that fixes the shadow issue
-        effects |= EF_NOSHADOW|EF_NORECEIVESHADOW;
         SetEntProp(ent, Prop_Send, "m_fEffects", effects);
     }
 
@@ -2202,7 +2200,6 @@ void TerminateEmote(int ent)
             TeleportEntity(ent, g_fLastPosition[ent], g_fLastAngles[ent], NULL_VECTOR);
         int effects = GetEntProp(ent, Prop_Send, "m_fEffects");
         effects &= ~(EF_BONEMERGE|EF_BONEMERGE_FASTCULL|EF_PARENT_ANIMATES); // Remove bonemerge flags, hopefully that fixes the shadow issue
-        effects |= EF_NOSHADOW|EF_NORECEIVESHADOW;
         SetEntProp(ent, Prop_Send, "m_fEffects", effects);
     }
 
@@ -2224,16 +2221,15 @@ void TerminateEmote(int ent)
 // Sounds/music
 // ============================================================
 
-#define SNDCHAN_EMOTE      SNDCHAN_ITEM // SNDCHAN_AUTO
-#define SNDCHAN_EMOTE_LOUD SNDCHAN_WEAPON
-
 // Channel gets assigned automatically
 #define SNDCHAN_INTRO SNDCHAN_AUTO
 
 stock int GetChan()
 {
-    if (g_cvLoud.BoolValue) return SNDCHAN_EMOTE_LOUD;
-    else                    return SNDCHAN_EMOTE;
+    int chan = g_cvLoud.IntValue;
+    if (chan<0)       return SNDCHAN_AUTO;   // Automatic channel, no audio stacking, sounds fail to play sometimes
+    else if (chan==0) return SNDCHAN_ITEM;   // Flashlight cuts off audio, no audio stacking
+    else              return SNDCHAN_WEAPON; // Audio stacking
 }
 
 // return true if sound was emitted, otherwise false.
@@ -2452,8 +2448,7 @@ void Changed_SNDCHAN(ConVar convar, const char[] oldValue, const char[] newValue
 void Check_SNDCHAN()
 {
     static bool hooked;
-    //bool should_hook = !g_bDataFail && !g_bModelFail && GetChan()!=SNDCHAN_AUTO;
-    bool should_hook = !g_bDataFail && !g_bModelFail;
+    bool should_hook = !g_bDataFail && !g_bModelFail && GetChan()!=SNDCHAN_AUTO;
     if (should_hook==hooked) return;
     if (should_hook) AddNormalSoundHook(DancerSound); // Prevent static channel sound from being overriden when entity is dancing
     else             RemoveNormalSoundHook(DancerSound);
@@ -2469,7 +2464,7 @@ Action DancerSound(int clients[MAXPLAYERS], int &numClients, char sample[PLATFOR
     if (flags&SND_STOP) return Plugin_Continue; // Always let through stop sound commands
     switch (channel)
     {
-        case SNDCHAN_EMOTE,SNDCHAN_EMOTE_LOUD:
+        case SNDCHAN_ITEM,SNDCHAN_WEAPON:
         {
             if (!IsEntityDancing(entity)) return Plugin_Continue; // Not dancing
             if (channel != g_Dancers[g_iDancers[entity]].SNDCHAN) return Plugin_Continue; // Channel is OK
