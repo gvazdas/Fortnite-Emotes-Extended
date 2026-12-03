@@ -145,6 +145,7 @@ enum struct Dancer
     char anim[ENTRY_SIZE];  // emoteRef -> looping animation name
     bool driver_animation;  // emoteRef -> sync -> animation is the main driver, otherwise sound is the main driver (default)
     bool intro;             // emoteRef -> is emote/dance in intro? -> affects firstCycle
+    int SNDCHAN;
 }
 
 Dancer g_Dancers[MAXDANCERS];
@@ -299,6 +300,8 @@ public void OnPluginStart()
     }
 
     g_bDataFail = !ReadData();
+
+    if (!g_bDataFail) AddNormalSoundHook(DancerSound); // Prevent static channel sound from being overriden when entity is dancing
 }
 
 // Read sourcemod/data/fnemotes_near.txt
@@ -2256,20 +2259,29 @@ stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
     static char relSoundPath[PLATFORM_MAX_PATH];
     GetEmoteRandomSoundPath(sound,relSoundPath,PLATFORM_MAX_PATH);
     if (!relSoundPath[0]) return false;
+    int source = ent;
+    //int source = EntRefToEntIndex(g_Dancers[g_iDancers[ent]].emoteRef);
+    //if (source<=0) return false;
+    int chan = intro ? SNDCHAN_INTRO : GetChan();
     if (ghost) // If ghost, emit sound selectively.
     {
         for (int i = 1; i <= MaxClients; i++)
         {
             if (!IsClientInGame(i)) continue;
             if (view_as<L4DTeam>(GetClientTeam(i))==L4DTeam_Survivor) continue;
-            EmitSoundToClient(i,relSoundPath,ent,intro ? SNDCHAN_INTRO : GetChan(),g_cvSoundLevel.IntValue,_,g_cvSoundVolume.FloatValue);
+            EmitSoundToClient(i,relSoundPath,source,chan,g_cvSoundLevel.IntValue,_,g_cvSoundVolume.FloatValue);
         }
     }
     else
     {
-        EmitSoundToAll(relSoundPath,ent,intro ? SNDCHAN_INTRO : GetChan(),g_cvSoundLevel.IntValue,_,g_cvSoundVolume.FloatValue);
+        EmitSoundToAll(relSoundPath,source,chan,g_cvSoundLevel.IntValue,_,g_cvSoundVolume.FloatValue);
     }
-    if (!intro) g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
+    if (!intro)
+    {
+        if (g_Dancers[g_iDancers[ent]].SNDCHAN!=chan) StopEmoteSound(ent); // Stop sound playing in old static channel
+        g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
+        g_Dancers[g_iDancers[ent]].SNDCHAN = chan;
+    }
     return true;
 }
 
@@ -2359,8 +2371,10 @@ void StopEmoteSoundSpecific(int ent, const char[] sound)
 {
     static char relSoundPath[PLATFORM_MAX_PATH];
     FormatEx(relSoundPath, PLATFORM_MAX_PATH, "%s%s.mp3", SOUND_BASE_PATH, sound);
-    StopSound(ent, SNDCHAN_EMOTE,      relSoundPath);
-    StopSound(ent, SNDCHAN_EMOTE_LOUD, relSoundPath);
+    int source = ent;
+    //int source = EntRefToEntIndex(g_Dancers[g_iDancers[ent]].emoteRef);
+    //if (source<=0) return;
+    StopSound(source, g_Dancers[g_iDancers[ent]].SNDCHAN, relSoundPath);
 }
 
 // Check if sound and animation need to be synchronized
@@ -2426,6 +2440,29 @@ stock void CheckSync(int ent)
         SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
         g_Dancers[d].firstCycle = true;
         g_Dancers[d].cycle = 0.0;
+    }
+}
+
+// Protect static channel sound from being overriden when entity is dancing
+Action DancerSound(int clients[MAXPLAYERS], int &numClients, char sample[PLATFORM_MAX_PATH],
+                   int &entity, int &channel, float &volume, int &level, int &pitch, int &flags,
+                   char soundEntry[PLATFORM_MAX_PATH], int &seed)
+{
+    if (flags&SND_STOP) return Plugin_Continue; // Always let through stop sound commands
+    switch (channel)
+    {
+        case SNDCHAN_EMOTE,SNDCHAN_EMOTE_LOUD:
+        {
+            if (!IsEntityDancing(entity)) return Plugin_Continue; // Not dancing
+            if (channel != g_Dancers[g_iDancers[entity]].SNDCHAN) return Plugin_Continue; // Channel is OK
+            if (g_Dancers[g_iDancers[entity]].tSoundEnd<0.0) return Plugin_Continue; // Nothing to protect
+            if (strncmp(sample,"kodua",5,false)==0) return Plugin_Continue; // Sound is whitelisted
+            return Plugin_Handled;
+        }
+        default:
+        {
+            return Plugin_Continue; // Channel is OK
+        }
     }
 }
 
