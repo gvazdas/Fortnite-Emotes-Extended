@@ -2223,8 +2223,7 @@ void TerminateEmote(int ent)
 // Sounds/music
 // ============================================================
 
-// Static channels, previous sound gets overwritten automatically
-#define SNDCHAN_EMOTE      SNDCHAN_ITEM
+#define SNDCHAN_EMOTE      SNDCHAN_AUTO // SNDCHAN_ITEM
 #define SNDCHAN_EMOTE_LOUD SNDCHAN_WEAPON
 
 // Channel gets assigned automatically
@@ -2263,6 +2262,12 @@ stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
     //int source = EntRefToEntIndex(g_Dancers[g_iDancers[ent]].emoteRef);
     //if (source<=0) return false;
     int chan = intro ? SNDCHAN_INTRO : GetChan();
+    if (!intro)
+    {
+        if (chan==SNDCHAN_AUTO || g_Dancers[g_iDancers[ent]].SNDCHAN!=chan) StopEmoteSound(ent);
+        g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
+        g_Dancers[g_iDancers[ent]].SNDCHAN = chan;
+    }
     if (ghost) // If ghost, emit sound selectively.
     {
         for (int i = 1; i <= MaxClients; i++)
@@ -2275,12 +2280,6 @@ stock bool CreateEmoteSound(int ent, int EmoteClass, bool ghost, const char[] so
     else
     {
         EmitSoundToAll(relSoundPath,source,chan,g_cvSoundLevel.IntValue,_,g_cvSoundVolume.FloatValue);
-    }
-    if (!intro)
-    {
-        if (g_Dancers[g_iDancers[ent]].SNDCHAN!=chan) StopEmoteSound(ent); // Stop sound playing in old static channel
-        g_Dancers[g_iDancers[ent]].tSoundEnd = GetGameTime() + GetEmoteSoundDuration(relSoundPath);
-        g_Dancers[g_iDancers[ent]].SNDCHAN = chan;
     }
     return true;
 }
