@@ -47,15 +47,15 @@ native bool fnemotes_EmoteEntity(int entity, int amount = PERFORM_RANDOM_ALL);
 /* Forwards */
 
 /**
- * Called before an entity starts an emote. Do not create new emotes inside this forward - they will be ignored.
+ * Called before an entity starts an emote. Do not modify the entity, or create/stop emotes inside this callback.
  *
  * @param entity    Entity index
- * @return          Plugin_Continue to allow, anything else to block.
+ * @return          Plugin_Continue to allow, anything else will force the entity to stop emoting.
  */
 forward Action fnemotes_OnEmote_Pre(int entity);
 
 /**
- * When an entity has emoted
+ * Called after an entity has started an emote.
  *
  * @param entity Entity index
  */
