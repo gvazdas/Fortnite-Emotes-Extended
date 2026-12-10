@@ -47,19 +47,19 @@ native bool fnemotes_EmoteEntity(int entity, int amount = PERFORM_RANDOM_ALL);
 /* Forwards */
 
 /**
- * Called before a client starts an emote
+ * Called before an entity starts an emote. Do not create new emotes inside this forward - they will be ignored.
  *
- * @param client    Client's id
- * @return          Plugin_Continue to allow, anything else to block
+ * @param entity    Entity index
+ * @return          Plugin_Continue to allow, anything else to block.
  */
-forward Action fnemotes_OnEmote_Pre(int client);
+forward Action fnemotes_OnEmote_Pre(int entity);
 
 /**
- * When a client do a emote
+ * When an entity has emoted
  *
- * @param client    Client's id
+ * @param entity Entity index
  */
-forward void fnemotes_OnEmote(int client);
+forward void fnemotes_OnEmote(int entity);
 
 public SharedPlugin __pl_fnemotes =
 {

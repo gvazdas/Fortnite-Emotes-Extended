@@ -118,7 +118,7 @@ bool  g_bHooked[MAXPLAYERS+1],
       g_bRoundEnd,       // stop Survivors from emoting to not lose items
       g_bFrameNoDancers, // optimization, CreateEmote() early exit
       g_bModelFail,      // Dances model not on server
-      g_bDataFail;       // fnemotes_near.txt failed to read
+      g_bDataFail;       // fnemotes_near.cfg failed to read
 
 float  g_fLastAngles[MAXPLAYERS+1][3],
        g_fLastPosition[MAXPLAYERS+1][3],
@@ -307,13 +307,13 @@ public void OnPluginStart()
     g_bDataFail = !ReadData();
 }
 
-// Read sourcemod/data/fnemotes_near.txt
+// Read sourcemod/data/fnemotes_near.cfg
 bool ReadData()
 {
     g_Emotes = new ArrayList(sizeof(EmoteData));
     g_Dances = new ArrayList(sizeof(EmoteData));
     char path[PLATFORM_MAX_PATH];
-    BuildPath(Path_SM, path, sizeof(path), "data/fnemotes_near.txt");
+    BuildPath(Path_SM, path, sizeof(path), "data/fnemotes_near.cfg");
     KeyValues kv = new KeyValues("fnemotes");
     if (!kv.ImportFromFile(path))
     {
@@ -340,7 +340,7 @@ bool ReadEmoteModel(KeyValues kv)
     kv.Rewind();
     if (!kv.JumpToKey("Model"))
     {
-        LogError("Failed to read data/fnemotes_near.txt Model");
+        LogError("Failed to read data/fnemotes_near.cfg Model");
         return false;
     }
     switch (g_bL4D2)
@@ -351,7 +351,7 @@ bool ReadEmoteModel(KeyValues kv)
     TrimString(g_sModelBase);
     if (!g_sModelBase[0])
     {
-        LogError("Failed to read data/fnemotes_near.txt Model");
+        LogError("Failed to read data/fnemotes_near.cfg Model");
         return false;
     }
     return true;
@@ -640,7 +640,7 @@ public void OnClientPutInServer(int client)
     if (IsValidClient(client)) g_iWeaponHandEnt[client] = INVALID_ENT_REFERENCE;
     if (!EmotedRecently(client)) return;
     ResetCam(client);
-    CreateTimer(0.1, Timer_CheckMoveType, client, TIMER_FLAG_NO_MAPCHANGE);
+    CreateTimer(0.1, Timer_CheckMoveType, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
 }
 
 public void OnClientDisconnect(int client)
@@ -649,7 +649,7 @@ public void OnClientDisconnect(int client)
     if (0<client<=MaxClients) g_bHooked[client] = false;
     if (!EmotedRecently(client)) return;
     ResetCam(client);
-    CreateTimer(0.1, Timer_CheckMoveType, client, TIMER_FLAG_NO_MAPCHANGE);
+    CreateTimer(0.1, Timer_CheckMoveType, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
 }
 
 // ============================================================
@@ -714,14 +714,16 @@ public void L4D_OnFalling(int client)
 
 void Event_BotReplacePlayer(Event event, const char[] name, bool dontBroadcast)
 {
-    int player = GetClientOfUserId(event.GetInt("player"));
-    int bot    = GetClientOfUserId(event.GetInt("bot"));
+    int playerid = event.GetInt("player");
+    int botid = event.GetInt("bot");
+    int player = GetClientOfUserId(playerid);
+    int bot    = GetClientOfUserId(botid);
     StopEmote(player);
     StopEmote(bot);
     if (EmotedRecently(player) || EmotedRecently(bot))
     {
-        CreateTimer(0.1, Timer_CheckMoveType, player, TIMER_FLAG_NO_MAPCHANGE);
-        CreateTimer(0.1, Timer_CheckMoveType, bot,    TIMER_FLAG_NO_MAPCHANGE);
+        if (botid>0)    CreateTimer(0.1, Timer_CheckMoveType, botid,    TIMER_FLAG_NO_MAPCHANGE);
+        if (playerid>0) CreateTimer(0.1, Timer_CheckMoveType, playerid, TIMER_FLAG_NO_MAPCHANGE);
     }
 }
 
@@ -780,10 +782,11 @@ void Event_PlayerShoved(Event event, const char[] name, bool dontBroadcast)
 
 void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
 {
-    int client = GetClientOfUserId(event.GetInt("userid"));
+    int userid = event.GetInt("userid");
+    int client = GetClientOfUserId(userid);
     StopEmote(client);
     if (!EmotedRecently(client)) return;
-    CreateTimer(0.1, Timer_CheckMoveType, client, TIMER_FLAG_NO_MAPCHANGE);
+    CreateTimer(0.1, Timer_CheckMoveType, userid, TIMER_FLAG_NO_MAPCHANGE);
 }
 
 void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
@@ -807,7 +810,7 @@ void Event_RoundEnd(Event event, const char[] name, bool dontBroadcast)
             continue;
         }
         if (IsFakeClient(i) && team == L4DTeam_Infected)
-            CreateTimer(0.25, BotTaunt, i, TIMER_FLAG_NO_MAPCHANGE);
+            CreateTimer(0.25, BotTaunt, GetClientUserId(i), TIMER_FLAG_NO_MAPCHANGE);
     }
 }
 
@@ -859,8 +862,9 @@ public Action L4D2_OnSavingEntities(int info_changelevel)
     return Plugin_Continue;
 }
 
-Action BotTaunt(Handle timer, int client)
+Action BotTaunt(Handle timer, int userid)
 {
+    int client = GetClientOfUserId(userid);
     if (!IsValidClient(client)) return Plugin_Continue;
     RandomDance(client);
     return Plugin_Continue;
@@ -891,6 +895,11 @@ Action Command_Stop(int client, int args)
             }
             if (GetCmdArgIntEx(1,targetCount))
             {
+                if (client>0 && 0<targetCount<=MaxClients)
+                {
+                    if (!IsValidClient(targetCount) || !CanUserTarget(client,targetCount))
+                        return Plugin_Handled;
+                }
                 StopEmote(targetCount);
                 return Plugin_Handled;
             }
@@ -955,8 +964,9 @@ Action Command_Dance_Infected(int client, int args)
     {
         char arg[8];
         GetCmdArg(1,arg,8);
+        int value;
         if (strcmp(arg,"stop",false)==0) amount = PERFORM_STOP;
-        else if (GetCmdArgIntEx(1,amount)) amount -= 1; // convert 1-based to 0-based Emote I
+        else if (GetCmdArgIntEx(1,value)) amount = value - 1;
     }
     Dance_Infected(client,amount);
     return Plugin_Handled;
@@ -978,8 +988,9 @@ Action Command_Dance_Witch(int client, int args)
     {
         char arg[8];
         GetCmdArg(1,arg,8);
+        int value;
         if (strcmp(arg,"stop",false)==0) amount = PERFORM_STOP;
-        else if (GetCmdArgIntEx(1,amount)) amount -= 1; // convert 1-based to 0-based Emote ID
+        else if (GetCmdArgIntEx(1,value)) amount = value - 1;
     }
     Dance_Witch(client,amount);
     return Plugin_Handled;
@@ -1004,8 +1015,9 @@ Action Command_Dance_Aim(int client, int args)
     {
         char arg[8];
         GetCmdArg(1,arg,8);
+        int value;
         if (strcmp(arg,"stop",false)==0) amount = PERFORM_STOP;
-        else if (GetCmdArgIntEx(1,amount)) amount -= 1; // convert 1-based to 0-based Emote ID
+        else if (GetCmdArgIntEx(1,value)) amount = value - 1;
     }
     PerformEmote(client, target, amount);
     return Plugin_Handled;
@@ -1045,8 +1057,9 @@ Action Command_Dance_Entity(int client, int args)
     {
         char arg[8];
         GetCmdArg(2,arg,8);
+        int value;
         if (strcmp(arg,"stop",false)==0) amount = PERFORM_STOP;
-        else if (GetCmdArgIntEx(2,amount)) amount -= 1; // convert 1-based to 0-based Emote I
+        else if (GetCmdArgIntEx(2,value)) amount = value - 1;
     }
     Dance_Entity(client, target, amount);
     return Plugin_Handled;
@@ -1114,10 +1127,11 @@ Action Command_Do_Emotes(int client, int args)
     {
         char arg[8];
         GetCmdArg(1,arg,8);
+        int value;
         if (strcmp(arg,"stop",false)==0) amount = PERFORM_STOP;
-        else if (GetCmdArgIntEx(1,amount))
+        else if (GetCmdArgIntEx(1,value))
         {
-            amount -= 1; // convert 1-based to 0-based Emote I
+            amount = value - 1;
             if (amount<PERFORM_RANDOM_ALL || amount>=TOTAL_COUNT)
             {
                 CReplyToCommand(client, "%t", "INVALID_EMOTE_ID", 1, TOTAL_COUNT);
@@ -1355,9 +1369,9 @@ stock int GetAmount(int amount)
 {
     switch (amount)
     {
-        case PERFORM_RANDOM_ALL:   return GetRandomInt(0,TOTAL_COUNT-1);
-        case PERFORM_RANDOM_EMOTE: return GetRandomInt(0,EMOTES_COUNT-1);
-        case PERFORM_RANDOM_DANCE: return EMOTES_COUNT + GetRandomInt(0,DANCES_COUNT-1);
+        case PERFORM_RANDOM_ALL:   return TOTAL_COUNT>0  ? GetRandomInt(0,TOTAL_COUNT-1)                 : PERFORM_STOP;
+        case PERFORM_RANDOM_EMOTE: return EMOTES_COUNT>0 ? GetRandomInt(0,EMOTES_COUNT-1)                : PERFORM_STOP;
+        case PERFORM_RANDOM_DANCE: return EMOTES_COUNT>0 ? EMOTES_COUNT + GetRandomInt(0,DANCES_COUNT-1) : PERFORM_STOP;
     }
     return amount;
 }
@@ -1505,13 +1519,11 @@ int MenuHandlerEmotes(Menu menu, MenuAction action, int param1, int param2)
     {
         case MenuAction_End:
         {
-            if (param1!=MenuEnd_Selected && menu!=null)
-                delete menu;
+            if (param1!=MenuEnd_Selected && menu!=null) delete menu;
         }
         case MenuAction_Select:
         {
-            if (!HandleEmoteMenuSelect(menu, param1, param2, 0) && menu!=null)
-                delete menu;
+            HandleEmoteMenuSelect(menu, param1, param2, 0);
         }
         case MenuAction_Cancel:
         {
@@ -1557,13 +1569,11 @@ int MenuHandlerDances(Menu menu, MenuAction action, int param1, int param2)
     {
         case MenuAction_End:
         {
-            if (param1!=MenuEnd_Selected && menu!=null)
-                delete menu;
+            if (param1!=MenuEnd_Selected && menu!=null) delete menu;
         }
         case MenuAction_Select:
         {
-            if (!HandleEmoteMenuSelect(menu, param1, param2, EMOTES_COUNT) && menu!=null)
-                delete menu;
+            HandleEmoteMenuSelect(menu, param1, param2, EMOTES_COUNT);
         }
         case MenuAction_Cancel:
         {
@@ -1581,6 +1591,13 @@ Action CreateEmote(int ent, int amount, int client = 0)
     if (!g_bMapStarted || g_bDataFail || g_bModelFail || amount<0 || amount>=TOTAL_COUNT)
     {
         StopEmote(ent);
+        return Plugin_Handled;
+    }
+
+    static bool inPreForward; // Avoid recursion
+    if (inPreForward)
+    {
+        inPreForward = false;
         return Plugin_Handled;
     }
     
@@ -1732,9 +1749,13 @@ Action CreateEmote(int ent, int amount, int client = 0)
     if (g_EmoteForward_Pre != null)
     {
         Action res = Plugin_Continue;
+        inPreForward = true;
         Call_StartForward(g_EmoteForward_Pre);
         Call_PushCell(ent);
         Call_Finish(res);
+        inPreForward = false;
+        // External user could have done anything in the forward. Need to be careful at this point.
+        if (IsDancing && g_iDancers[ent]!=dancer) return Plugin_Handled;
         if (res != Plugin_Continue)
         {
             StopEmote(ent);
@@ -2157,7 +2178,8 @@ void StopEmote(int ent)
         SDKUnhook(ent, SDKHook_StartTouch,   DancerTouch);
         SDKUnhook(ent, SDKHook_EndTouch,     DancerTouch);
         SDKUnhook(ent, SDKHook_Touch,        DancerTouch);
-        StopEmoteSound(ent);
+        StopEmoteSound(ent,false);
+        StopEmoteSound(ent,true);
     }
     else
     {
@@ -2176,7 +2198,7 @@ void StopEmote(int ent)
             if ( GetEntityMoveType(ent)==MOVETYPE_NONE && g_Dancers[dancer].movetype!=MOVETYPE_NONE && IsPlayerAlive(ent) && !bIsPlayerIncapped(ent) )
                 SetEntityMoveType(ent, g_Dancers[dancer].movetype);
             else
-                CreateTimer(0.1, Timer_CheckMoveType, ent, TIMER_FLAG_NO_MAPCHANGE);
+                CreateTimer(0.1, Timer_CheckMoveType, GetClientUserId(ent), TIMER_FLAG_NO_MAPCHANGE);
         }
         case EMOTECLASS_WITCH:
         {
@@ -2235,7 +2257,11 @@ void TerminateEmote(int ent)
         CleanRemoveEntity(iEmoteEnt);
     }
     
-    if (valid_ent)    StopEmoteSound(ent);
+    if (valid_ent)
+    {
+        StopEmoteSound(ent,false);
+        StopEmoteSound(ent,true);
+    }
     else              g_Dancers[g_iDancers[ent]].tSoundEnd = -1.0;
     
     RemoveSkin(ent);
@@ -2389,20 +2415,20 @@ void StopEmoteSound(int ent, bool intro = false)
         if (next == -1) strcopy(entry, ENTRY_SIZE, sound[offset]);
         ReplaceString(entry, ENTRY_SIZE, ",", "");
         TrimString(entry);
-        if (entry[0]) StopEmoteSoundSpecific(ent,entry);
+        if (entry[0]) StopEmoteSoundSpecific(ent,entry,intro ? SNDCHAN_INTRO : g_Dancers[g_iDancers[ent]].SNDCHAN);
         if (next == -1) break;
         offset += next;
     }
 }
 
-void StopEmoteSoundSpecific(int ent, const char[] sound)
+void StopEmoteSoundSpecific(int ent, const char[] sound, int chan)
 {
     static char relSoundPath[PLATFORM_MAX_PATH];
     FormatEx(relSoundPath, PLATFORM_MAX_PATH, "%s%s.mp3", SOUND_BASE_PATH, sound);
     int source = ent;
     //int source = EntRefToEntIndex(g_Dancers[g_iDancers[ent]].emoteRef);
     //if (source<=0) return;
-    StopSound(source, g_Dancers[g_iDancers[ent]].SNDCHAN, relSoundPath);
+    StopSound(source, chan, relSoundPath);
 }
 
 // Check if sound and animation need to be synchronized
@@ -2947,8 +2973,9 @@ Action DancerTouch(int entity, int other)
 // ============================================================
 
 // Make sure client does not have MOVETYPE_NONE if they are not dancing
-Action Timer_CheckMoveType(Handle timer, any client)
+Action Timer_CheckMoveType(Handle timer, int userid)
 {
+    int client = GetClientOfUserId(userid);
     if (!IsValidClient(client)) return Plugin_Stop;
     if (IsEntityDancing(client)) return Plugin_Stop;
     if (GetEntityMoveType(client)!=MOVETYPE_NONE) return Plugin_Stop;
