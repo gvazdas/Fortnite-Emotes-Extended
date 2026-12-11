@@ -2090,8 +2090,8 @@ void StartLoopAnimation(const char[] output, int caller, int activator, float de
     if (d<0) return;
     SetVariantString(g_Dancers[d].anim);
     AcceptEntityInput(caller, "SetDefaultAnimation");
-    SetVariantString(g_Dancers[d].anim);
-    AcceptEntityInput(caller, "SetAnimation");
+    //SetVariantString(g_Dancers[d].anim);
+    //AcceptEntityInput(caller, "SetAnimation");
     SetEntPropFloat(caller, Prop_Send, "m_flCycle", 0.0);
     SetEntPropFloat(caller, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
     g_Dancers[d].firstCycle = g_Dancers[d].intro;
