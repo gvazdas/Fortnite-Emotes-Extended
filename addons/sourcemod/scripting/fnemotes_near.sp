@@ -790,22 +790,29 @@ void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 void Event_RoundEnd(Event event, const char[] name, bool dontBroadcast)
 {
     g_bRoundEnd = true;
+    bool lost = true;
     for (int i = 1; i <= MaxClients; i++)
     {
         if (!IsValidClient(i)) continue;
         L4DTeam team = view_as<L4DTeam>(GetClientTeam(i));
         if (team == L4DTeam_Survivor)
         {
+            if (lost && IsPlayerAlive(i) && !bIsPlayerIncapped(i)) lost = false;
             StopEmote(i); // Otherwise dancing survivors will lose their items into next round
             continue;
         }
         if (IsFakeClient(i) && team == L4DTeam_Infected) CreateTimer(0.25, BotTaunt, GetClientUserId(i), TIMER_FLAG_NO_MAPCHANGE);
     }
+    if (g_bSurvivorsLost!=lost)
+    {
+        g_bSurvivorsLost = lost;
+        if (g_bSurvivorsLost) Survivors_Lost();
+    }
 }
 
 void Event_Lost(Event event, const char[] name, bool dontBroadcast)
 {
-    g_bSurvivorsLost = true;
+    bool lost = true;
     g_bRoundEnd = true;
     for (int i = 1; i <= MaxClients; i++)
     {
@@ -818,6 +825,15 @@ void Event_Lost(Event event, const char[] name, bool dontBroadcast)
         }
         if (IsFakeClient(i) && team==L4DTeam_Infected) PerformEmote(0,i,PERFORM_RANDOM_ALL);
     }
+    if (g_bSurvivorsLost!=lost)
+    {
+        g_bSurvivorsLost = lost;
+        if (g_bSurvivorsLost) Survivors_Lost();
+    }
+}
+
+void Survivors_Lost()
+{
     if (!g_cvMissionLost.BoolValue) return;
     Dance_Witch(0,PERFORM_RANDOM_ALL);
     Dance_Infected(0,PERFORM_RANDOM_ALL);
@@ -2090,8 +2106,6 @@ void StartLoopAnimation(const char[] output, int caller, int activator, float de
     if (d<0) return;
     SetVariantString(g_Dancers[d].anim);
     AcceptEntityInput(caller, "SetDefaultAnimation");
-    //SetVariantString(g_Dancers[d].anim);
-    //AcceptEntityInput(caller, "SetAnimation");
     SetEntPropFloat(caller, Prop_Send, "m_flCycle", 0.0);
     SetEntPropFloat(caller, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
     g_Dancers[d].firstCycle = g_Dancers[d].intro;
@@ -2517,7 +2531,6 @@ Action DancerSound(int clients[MAXPLAYERS], int &numClients, char sample[PLATFOR
                    int &entity, int &channel, float &volume, int &level, int &pitch, int &flags,
                    char soundEntry[PLATFORM_MAX_PATH], int &seed)
 {
-    //LogMessage("DancerSound %d %d %d %s", entity, channel, flags, sample);
     if (flags&SND_STOP) return Plugin_Continue; // Always let through stop sound commands
     switch (channel)
     {
