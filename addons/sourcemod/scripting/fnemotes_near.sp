@@ -1047,7 +1047,9 @@ Action Command_Debug_Target(int client, int args)
     float pose_y = GetEntPropFloat(g_Dancers[dancer].emoteRef, Prop_Send, "m_flPoseParameter", 2);
     int seq = GetEntProp(g_Dancers[dancer].emoteRef, Prop_Send, "m_nSequence");
     float cycle = GetEntPropFloat(g_Dancers[dancer].emoteRef, Prop_Send, "m_flCycle");
-    ReplyToCommand(client,"%d amount %d seq %d cycle %.2f poses %.2f %.2f %.2f", target, g_Dancers[dancer].amount, seq, cycle, pose_rig,pose_x,pose_y);
+    float rate = GetEntPropFloat(g_Dancers[dancer].emoteRef, Prop_Send, "m_flPlaybackRate");
+    int clientside = GetEntProp(g_Dancers[dancer].emoteRef, Prop_Send, "m_bClientSideAnimation");
+    ReplyToCommand(client,"%d amount %d seq %d cycle %.2f rate %.2f clientside %d poses %.2f %.2f %.2f", target, g_Dancers[dancer].amount, seq, cycle, rate, clientside, pose_rig,pose_x,pose_y);
     return Plugin_Handled;
 }
 
@@ -1786,6 +1788,10 @@ Action CreateEmote(int ent, int amount, int client = 0)
         DispatchSpawn(EmoteEnt);
         SetEntPropEnt(EmoteEnt, Prop_Send, "m_hOwnerEntity", ent);
 
+        // Fix animation freezing which can happen if SetAnimation/SetDefaultAnimation is fired multiple times in the same tick.
+        // These flip the "reset client side animation" flag. If flipped twice the client will treat it as "no change"
+        SetEntProp(EmoteEnt, Prop_Send, "m_bClientSideAnimation", 0);
+
         // gvazdas: this is to avoid PVS related issues when a prop_dynamic_ornament or any other entity is parented to the client
         // If not set this results in very inconsistent visibility/networking in the Parent/Child hierarchy downstream
         // For example, in L4D2, attach a glowing ornament to client, go outside of that client's PVS and cycle dances on them.
@@ -2106,8 +2112,8 @@ void StartLoopAnimation(const char[] output, int caller, int activator, float de
     if (d<0) return;
     SetVariantString(g_Dancers[d].anim);
     AcceptEntityInput(caller, "SetDefaultAnimation");
-    SetEntPropFloat(caller, Prop_Send, "m_flCycle", 0.0);
-    SetEntPropFloat(caller, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
+    SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flCycle", 0.0);
+    SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flPlaybackRate", g_cvSpeed.FloatValue);
     g_Dancers[d].firstCycle = g_Dancers[d].intro;
     g_Dancers[d].intro = false;
     g_Dancers[d].cycle = 0.0;
@@ -2489,7 +2495,7 @@ stock void CheckSync(int ent)
         int amount = g_Dancers[d].amount;
         char sound[ENTRY_SIZE];
         if (amount>=numEmotes) g_Dances.GetString(amount-numEmotes,sound,ENTRY_SIZE,POS_SOUND);
-        else                      g_Emotes.GetString(amount             ,sound,ENTRY_SIZE,POS_SOUND);
+        else                   g_Emotes.GetString(amount          ,sound,ENTRY_SIZE,POS_SOUND);
         bool ghost;
         if (EmoteClass==EMOTECLASS_PLAYER && view_as<L4DTeam>(GetClientTeam(ent)) == L4DTeam_Infected)
             ghost = GetEntProp(ent, Prop_Send, "m_isGhost")>0;
@@ -2508,6 +2514,16 @@ stock void CheckSync(int ent)
         g_Dancers[d].firstCycle = true;
         g_Dancers[d].cycle = 0.0;
     }
+}
+
+// The engine resets playback rate to 1.0 whenever it restarts the animation itself
+stock void KeepPlaybackRate(int ent)
+{
+    int d = g_iDancers[ent];
+    if (d<0) return;
+    float rate = g_cvSpeed.FloatValue;
+    if (GetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flPlaybackRate") != rate)
+        SetEntPropFloat(g_Dancers[d].emoteRef, Prop_Send, "m_flPlaybackRate", rate);
 }
 
 void Changed_SNDCHAN(ConVar convar, const char[] oldValue, const char[] newValue)
@@ -2680,6 +2696,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse)
     }
     int seq = GetEntProp(client, Prop_Send, "m_nSequence");
     if (seq != 0) g_Dancers[g_iDancers[client]].sequence = seq;
+    KeepPlaybackRate(client);
     CheckSync(client);
     return Plugin_Continue;
 }
@@ -2704,6 +2721,7 @@ void ThinkInfected(int ent)
     {
         TeleportEntity(g_Dancers[g_iDancers[ent]].emoteRef,vec,ang,NULL_VECTOR);
     }
+    KeepPlaybackRate(ent);
     CheckSync(ent);
 }
 
@@ -2717,6 +2735,7 @@ void ThinkWitch(int ent)
     }
     int seq = GetEntProp(ent, Prop_Send, "m_nSequence");
     if (seq != 0) g_Dancers[g_iDancers[ent]].sequence = seq;
+    KeepPlaybackRate(ent);
     CheckSync(ent);
 }
 
